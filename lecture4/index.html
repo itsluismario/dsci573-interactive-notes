@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 4 Feature selection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<div class="lnav" id="lnav" data-l="4" role="navigation" aria-label="Lectures"></div>
+<h1>Lecture 4: Feature importances and selection<br>who earned a place in the squad?</h1>
+<p>A validation R² of 0.85 says the army won; it does not say which soldiers did the work. First we read the model's coefficients to see who it relies on. Then we pick a squad: which of the 262 columns do we really need? Data: Kaggle House Prices, Ridge and random forest.</p>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#why">Why explain</a><a href="#coef">Reading coefficients</a><a href="#cost">Cost of searching</a><a href="#methods">Six methods</a><a href="#results">Class results</a><a href="#relevance">Relevance puzzle</a><a href="#practice">Practice</a>
+</div></nav>
+
+<section class="band" id="why"><div class="wrap two">
+<div>
+<h2>A good score does not explain the model</h2>
+<p>We look inside a model to <b>debug</b> it (is it using an ID or a leaked column?), to <b>build trust</b>, to <b>explain decisions</b> that affect people, and to decide <b>which data is worth collecting</b>.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Question</th><th>Example</th><th>Scope</th></tr></thead><tbody>
+<tr><td>How are features associated with the target?</td><td>Do pricier houses have higher quality ratings?</td><td>Data</td></tr>
+<tr><td>Which features does the model rely on?</td><td>What matters most for predicted prices?</td><td>Global</td></tr>
+<tr><td>Why this prediction?</td><td>Why was this house priced at $225K?</td><td>Local</td></tr>
+</tbody></table></div>
+<p><b>Correlation</b> is a quick first look, but it sees one feature at a time and only linear patterns. 1stFlrSF and TotalBsmtSF are highly correlated: if the model says one matters and the other does not, do not trust that blindly.</p>
+<div class="war"><b>In war</b>"We won the battle" (the score) says nothing about which units fought. An after-action report (coefficients) says who the command relied on. But it describes the <b>command's plan</b>, not the laws of war: explaining the model ≠ explaining the world, and it is never causal.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Ridge pipeline, 5-fold CV (class numbers)</span><button id="w-tr" class="on">Validation per fold</button><button id="w-trn">Train per fold</button></div>
+<div class="rows" id="w-rows"></div>
+<div class="msg" id="w-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="coef"><div class="wrap two">
+<div>
+<h2>Reading coefficients: first check the preprocessing</h2>
+<p>A linear model predicts ŷ = w₀ + Σ wⱼxⱼ. Each wⱼ is the change in prediction when xⱼ goes up by <b>one unit</b>, all else fixed. What "one unit" means depends on the preprocessing:</p>
+<ul class="mix">
+<li><b>Ordinal</b>: one step up the scale (Gd → Ex). Change = coefficient.</li>
+<li><b>One-hot</b>: switching category turns one column off and another on. Change = coef(new) − coef(old). Pick a reference category.</li>
+<li><b>Scaled numeric</b>: one unit = one standard deviation. Change = coefficient × Δ / scale.</li>
+</ul>
+<p>Coefficients mislead with correlated features (credit gets split), rare categories (RoofMatl_ClyTile = −$191K from a handful of houses), unscaled units, strong regularization, and poor models.</p>
+<div class="war"><b>In war</b>A report says "this unit added 5,118 points". Points per what? Per rank promotion, per switch of regiment, or per 8,994 extra soldiers? Read the unit of measure before praising anyone.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="k-ord" class="on">Ordinal: ExterQual</button><button id="k-ohe">One-hot: LandSlope</button><button id="k-num">Scaled: LotArea</button><button id="k-ex">Exercise 4.1</button></div>
+<div id="k-ctl" class="ctrl" style="border:0;padding:0;margin:0 0 10px"></div>
+<div class="big"><div><small>Original prediction</small><b id="k-p0"></b></div><div><small>New prediction</small><b id="k-p1"></b></div><div><small>Change</small><b id="k-d"></b></div></div>
+<div class="formula" id="k-f"></div>
+<div class="msg" id="k-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="cost"><div class="wrap two">
+<div>
+<h2>Why not try every squad?</h2>
+<p>Feature selection keeps the columns that help predict y. Reasons: easier to interpret, faster, cheaper data collection, and less overfitting.</p>
+<p><b>Brute force</b> tries every non-empty subset: 2ᵈ − 1. Iris (d = 4): 15 subsets. House data (d = 262): about 7 × 10⁷⁸. Impossible, so we use three families of shortcuts:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Family</th><th>Idea</th><th>Examples</th><th>Fits</th></tr></thead><tbody>
+<tr><td>Filter</td><td>Data only, no model</td><td>Correlation, VarianceThreshold</td><td>0</td></tr>
+<tr><td>Embedded</td><td>One fitted model says what it uses</td><td>SelectFromModel, Lasso</td><td>1</td></tr>
+<tr><td>Wrapper</td><td>Fit many models on different subsets</td><td>RFE, RFECV, forward, backward</td><td>Many</td></tr>
+</tbody></table></div>
+<p>The family depends on <b>how many models you fit</b>. The criterion is what you read from each model: RFE reads importances; forward/backward read the CV score.</p>
+<div class="war"><b>In war</b>With 262 recruits you cannot hold a war game for every possible squad. A filter is a fitness test (no battle). Embedded is one war game, then you keep the top performers. Wrappers run many war games, changing the squad each time.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="c-bf" class="on">Brute force</button><button id="c-fw">Forward k of d</button><button id="c-rc">RFECV sizes</button></div>
+<div id="c-ctl" class="ctrl" style="border:0;padding:0;margin:0 0 10px"></div>
+<div class="big"><div><small id="c-l1"></small><b id="c-v1"></b></div><div><small id="c-l2"></small><b id="c-v2"></b></div></div>
+<div class="chips" id="c-chips" style="margin-bottom:10px"></div>
+<div class="msg" id="c-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="methods"><div class="wrap two">
+<div>
+<h2>Six methods on the same 8 recruits</h2>
+<p>A toy house dataset with 8 features. 1stFlrSF and TotalBsmtSF are near-twins: together they add little more than one of them. MoSold is noise that slightly hurts. Pick a method, then step through it.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Method</th><th>How it decides</th><th>sklearn</th></tr></thead><tbody>
+<tr><td>Filter</td><td>Correlation with y above 0.5; no model</td><td><code>VarianceThreshold</code>, correlation</td></tr>
+<tr><td>Embedded</td><td>Fit once; keep |coef| ≥ median</td><td><code>SelectFromModel(Ridge(), threshold="median")</code></td></tr>
+<tr><td>RFE</td><td>Drop the weakest |coef|, <b>refit</b>, repeat until 4</td><td><code>RFE(Ridge(), n_features_to_select=4)</code></td></tr>
+<tr><td>RFECV</td><td>RFE path; CV score decides <b>how many</b></td><td><code>RFECV(Ridge(), step=1)</code></td></tr>
+<tr><td>Forward</td><td>Start empty; add the feature that raises the CV score most</td><td><code>SequentialFeatureSelector(direction="forward")</code></td></tr>
+<tr><td>Backward</td><td>Start full; remove the feature we miss least</td><td><code>SequentialFeatureSelector(direction="backward")</code></td></tr>
+</tbody></table></div>
+<div class="war"><b>In war</b>RFE: after every drill, discharge the weakest soldier and run the drill again, because when one twin leaves, the other suddenly carries the whole load. Forward: build the squad one soldier at a time, auditioning every candidate. Backward: start with everyone and send home the one you miss least.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><span id="ms-btns" style="display:contents"></span>
+<span class="lab"></span><button id="ms-prev">← Previous</button><button id="ms-next">Next →</button><button id="ms-reset">Reset</button><span class="pos" id="ms-pos"></span></div>
+<div class="state"><div><small>Method</small><b id="ms-name"></b></div><div><small>Decides with</small><b id="ms-base"></b></div><div><small>Models fit so far (5-fold CV)</small><b id="ms-fits"></b></div></div>
+<div class="chips" id="ms-chips" style="margin-bottom:10px"></div>
+<div class="note" id="ms-blab"></div>
+<div class="rows" id="ms-bars"></div>
+<div class="code" id="ms-code" hidden></div>
+<div class="msg" id="ms-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="results"><div class="wrap two">
+<div>
+<h2>What happened in class</h2>
+<p>Selection always goes <b>inside the pipeline</b>, after preprocessing and before the final model: <code>make_pipeline(preprocessor, RFE(Ridge(), n_features_to_select=120), RandomForestRegressor())</code>. Fitting the selector on all of X_train first leaks validation rows into the choice.</p>
+<ul class="mix">
+<li>The selector model (Ridge) can differ from the final model (random forest). A linear selector may drop features a non-linear model would use.</li>
+<li>RFECV found 182 features best <b>for Ridge</b>, but the forest did better with RFE's 120. Its curve is flat over a wide range.</li>
+<li>One-hot levels are selected separately: RFE dropped <code>BldgType_1Fam</code> and <code>BldgType_Duplex</code>, so those two houses now look identical (all remaining BldgType columns 0). Open sklearn issue #8480.</li>
+<li>Forward and backward were too slow to cross-validate; the class fit them once (test 0.902 and 0.890) only to illustrate.</li>
+</ul>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="r-val" class="on">Validation R²</button><button id="r-fit">Fit time (s)</button></div>
+<div class="rows" id="r-rows"></div>
+<div class="msg" id="r-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="relevance"><div class="wrap two">
+<div>
+<h2>Is "relevance" even well defined?</h2>
+<p>Predict whether a baby has a genetic variant (SNP). Truth: you almost always share it with your biological mom. Toggle which features you have and see how "relevant" changes.</p>
+<ul class="mix"><li>A feature's relevance only exists <b>in the context of the other features</b>.</li><li>If one feature can be predicted from another, you cannot know which to pick.</li><li>Relevant does not mean causal.</li></ul>
+<div class="war"><b>In war</b>A scout's report is precious until you capture the enemy's actual orders; then the scout adds nothing. Lose the orders and the scout is your best source again. His value depends on what else you have.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Features available</span><button data-v="mom" class="on">Mom</button><button data-v="mom2">Mom (copy)</button><button data-v="grandma">Grandma</button><button data-v="sibling">Sibling</button></div>
+<div class="chips" id="v-chips" style="margin-bottom:10px"></div>
+<div class="msg" id="v-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="practice"><div class="wrap two">
+<div>
+<h2>Practice</h2>
+<h3>Common mix-ups</h3>
+<ul class="mix">
+<li><b>RFE ≠ backward.</b> RFE drops the lowest importance; backward drops the feature whose removal gives the best CV score.</li>
+<li><b>RFE ≠ one-shot top-k.</b> RFE refits after each removal, so importances change.</li>
+<li><b>RFECV</b> removes by importance; the CV score only decides <b>how many</b> to keep. <code>min_features_to_select</code> is the floor; <code>step</code> is how many go per round.</li>
+<li><b>Forward is greedy</b>: not guaranteed to find the best subset.</li>
+<li><b>Correlation vs coefficient</b>: correlation ignores other features; a coefficient holds them fixed.</li>
+<li><b><code>n_features_in_</code></b> of the final model = number of selected features; <code>pipe[:-1].get_feature_names_out()</code> lists them.</li>
+<li><b>VarianceThreshold</b> is useless after StandardScaler (all variances are 1).</li>
+</ul>
+</div>
+<div id="quiz"></div>
+</div></section>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+/* 1. Folds */
+const FV=[.835749,.810073,.831611,.843992,.548831],FT=[.916722,.919198,.912395,.914003,.920462];
+function wDraw(tr){const a=tr?FT:FV;$('w-rows').innerHTML=a.map((v,i)=>'<div class="row"><span class="n">Fold '+(i+1)+'</span><div class="trk"><span class="'+(v<.7?'r':'')+'" style="width:'+v*100+'%"></span></div><span class="v">'+v.toFixed(3)+'</span></div>').join('');
+$('w-msg').textContent=tr?'Train R² about 0.92 in every fold: the gap to validation is the usual overfitting.':'Validation R² mostly about 0.83, one fold 0.55. Good enough to be worth explaining, but that weak fold deserves a look.'}
+seg([$('w-tr'),$('w-trn')],b=>wDraw(b.id==='w-trn'));wDraw(false);
+
+/* 2. Coefficient interpreter */
+const P0=224865.34;let kM='ord';
+const LS={Gtl:468.638169,Mod:7418.923432,Sev:-7887.561602};
+function kCtl(){const c=$('k-ctl');
+if(kM==='ord')c.innerHTML='<div class="rng"><label for="k-s">ExterQual steps up</label><input id="k-s" type="range" min="-2" max="1" step="1" value="1"><output id="k-so"></output></div>';
+if(kM==='ohe')c.innerHTML='<span class="lab">This house is Gtl. Switch it to:</span><button data-s="Gtl">Gtl (gentle)</button><button data-s="Mod" class="on">Mod (moderate)</button><button data-s="Sev">Sev (severe)</button>';
+if(kM==='num')c.innerHTML='<div class="rng"><label for="k-a">Extra sqft</label><input id="k-a" type="range" min="1" max="20000" step="1" value="1"><output id="k-ao"></output></div>';
+if(kM==='ex')c.innerHTML='<span class="lab">Rent model: floor_area scale 500 sqft, coef 30,000; neighbourhood_A −2,000, neighbourhood_B 8,000.</span><div class="rng"><label for="k-e">Extra sqft</label><input id="k-e" type="range" min="0" max="500" step="10" value="100"><output id="k-eo"></output></div><button id="k-ba">Move B → A</button>';
+c.querySelectorAll('input').forEach(i=>i.addEventListener('input',kDraw));c.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{c.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===b));kDraw()}));
+const ba=$('k-ba');if(ba)ba.addEventListener('click',()=>{ba.classList.toggle('on');kDraw()});kDraw()}
+function kDraw(){let d=0,f='',m='';const money=v=>(v<0?'−$':'$')+Math.abs(v).toLocaleString(undefined,{maximumFractionDigits:2});
+if(kM==='ord'){const s=+$('k-s').value,lv=['TA','Gd','Ex','Fa'];$('k-so').textContent=(s>0?'+':'')+s;d=4236.969653*s;f='change = 4,236.97 × '+s+' step(s)';m='Gd → Ex is one step: the prediction rises by exactly the coefficient, $4,237 (class check: 224,865 → 229,102). The model learned this; it is not how the world works.'}
+if(kM==='ohe'){const to=$('k-ctl').querySelector('.on')?.dataset.s||'Mod';d=LS[to]-LS.Gtl;f='change = coef('+to+') − coef(Gtl) = '+LS[to].toFixed(2)+' − 468.64';m=to==='Gtl'?'Same category: no change.':to==='Mod'?'Gtl → Mod: +$6,950 (class check: 224,865 → 231,816). Odd for the real world, but it is what the model learned from a small dataset.':'Gtl → Sev: −$8,356. With OneHotEncoder(drop="first") the dropped level is the reference automatically.'}
+if(kM==='num'){const a=+$('k-a').value;$('k-ao').textContent=a.toLocaleString();d=5118.035161*a/8994.471032;f='change = 5,118.04 × '+a.toLocaleString()+' / 8,994.47';m='One scaled unit of LotArea is one standard deviation = 8,994 sqft. Per extra sqft: $0.57 (class check: +$0.569). Add 8,994 sqft and you get the full $5,118.'}
+if(kM==='ex'){const e=+$('k-e').value,ba=$('k-ba')?.classList.contains('on');$('k-eo').textContent=e;d=30000*e/500+(ba?-10000:0);f='area: 30,000 × '+e+' / 500 = '+(30000*e/500).toLocaleString()+(ba?'   ·   B → A: −2,000 − 8,000 = −10,000':'');m='Exercise 4.1: +100 sqft → +$6,000. B → A → −$10,000. Neither is causal: bigger apartments differ in many other ways the model does not see.'}
+const base=kM==='ex'?2500:P0;$('k-p0').textContent=money(base);$('k-p1').textContent=money(base+d);$('k-d').textContent=(d>=0?'+':'')+money(d);$('k-f').textContent=f;$('k-msg').textContent=m+(kM==='ex'?' (Starting rent $2,500 is made up.)':'')}
+seg([$('k-ord'),$('k-ohe'),$('k-num'),$('k-ex')],b=>{kM=b.id.slice(2);kCtl()});kCtl();
+
+/* 3. Cost calculator */
+let cM='bf';
+function cCtl(){const c=$('c-ctl');
+if(cM==='bf')c.innerHTML='<div class="rng"><label for="c-d">Features d</label><input id="c-d" type="range" min="1" max="262" step="1" value="4"><output id="c-do"></output></div>';
+if(cM==='fw')c.innerHTML='<div class="rng"><label for="c-d">Features d</label><input id="c-d" type="range" min="2" max="262" step="1" value="90"><output id="c-do"></output></div><div class="rng"><label for="c-k">Keep k</label><input id="c-k" type="range" min="1" max="261" step="1" value="7"><output id="c-ko"></output></div>';
+if(cM==='rc')c.innerHTML='<div class="rng"><label for="c-d">Features d</label><input id="c-d" type="range" min="2" max="300" step="1" value="40"><output id="c-do"></output></div><div class="rng"><label for="c-s">step</label><input id="c-s" type="range" min="1" max="20" step="1" value="5"><output id="c-so"></output></div><div class="rng"><label for="c-m">min_features</label><input id="c-m" type="range" min="1" max="50" step="1" value="3"><output id="c-mo"></output></div><div class="rng"><label for="c-cv">cv folds</label><input id="c-cv" type="range" min="2" max="10" step="1" value="3"><output id="c-cvo"></output></div>';
+c.querySelectorAll('input').forEach(i=>i.addEventListener('input',cDraw));cDraw()}
+const big=e=>{const l=e*Math.log10(2);return l<15?Math.round(2**e-1).toLocaleString():'≈ '+(10**(l%1)).toFixed(1)+' × 10^'+Math.floor(l)};
+function cDraw(){const d=+$('c-d').value;$('c-do').textContent=d;$('c-chips').innerHTML='';
+if(cM==='bf'){$('c-l1').textContent='Subsets to try (2^d − 1)';$('c-v1').textContent=big(d);$('c-l2').textContent='Growth';$('c-v2').textContent='O(2^d)';$('c-msg').textContent=d===4?'Iris: 4 features → 15 non-empty subsets. Fine.':d>=60?'Every extra feature doubles the work. At d = '+d+' this is hopeless; at 262 it is about 7 × 10^78.':'Each new feature doubles the number of subsets.'}
+if(cM==='fw'){const k=Math.min(+$('c-k').value,d-1);$('c-ko').textContent=k;let f=0;for(let i=0;i<k;i++)f+=d-i;let b=0;for(let i=0;i<d-k;i++)b+=d-i;
+$('c-l1').textContent='Forward fits (× 5 CV)';$('c-v1').textContent=f.toLocaleString()+' (×5 = '+(5*f).toLocaleString()+')';$('c-l2').textContent='Backward fits (× 5 CV)';$('c-v2').textContent=b.toLocaleString()+' (×5 = '+(5*b).toLocaleString()+')';
+$('c-msg').textContent='Forward needs '+k+' rounds; backward needs '+(d-k)+'. '+(f<b?'Forward is cheaper: the target is close to empty.':'Backward is cheaper: the target is close to full.')+' Class example: 131 of 262 forward ≈ 25,800 fits (≈ 129,000 with 5-fold CV).'}
+if(cM==='rc'){const s=+$('c-s').value,mn=Math.min(+$('c-m').value,d),cv=+$('c-cv').value;$('c-so').textContent=s;$('c-mo').textContent=mn;$('c-cvo').textContent=cv;const sz=[];let n=d;while(n>mn){sz.push(n);n=Math.max(mn,n-s)}sz.push(mn);
+$('c-l1').textContent='Sizes tried per fold';$('c-v1').textContent=sz.length;$('c-l2').textContent='Scores computed (sizes × folds)';$('c-v2').textContent=(sz.length*cv).toLocaleString();
+$('c-chips').innerHTML=sz.map(x=>'<span class="chip">'+x+'</span>').join('');
+$('c-msg').textContent='step = '+s+' removes '+s+' per round; it never goes below min_features_to_select = '+mn+', so the last round may remove fewer. Each size is scored in each of the '+cv+' folds, the fold scores are averaged per size, the best mean picks HOW MANY. Then RFE runs once more on all the data to pick WHICH.'}}
+seg([$('c-bf'),$('c-fw'),$('c-rc')],b=>{cM=b.id.slice(2);cCtl()});cCtl();
+
+/* 4. Six methods stepper */
+const F=['OverallQual','GrLivArea','1stFlrSF','TotalBsmtSF','YearBuilt','LotArea','PoolArea','MoSold'];
+const VAL=[.30,.25,.15,.14,.10,.06,.005,-.02],COR=[.79,.71,.61,.61,.52,.26,.09,.05];
+const sumOf=S=>{let s=S.reduce((a,i)=>a+VAL[i],0);if(S.includes(2)&&S.includes(3))s-=.12;return s};
+const score=S=>S.length?1-Math.exp(-2.2*sumOf(S)):0;
+const imp=(i,S)=>{let v=Math.abs(VAL[i]);if((i===2&&S.includes(3))||(i===3&&S.includes(2)))v*=.5;return v};
+const all=[0,1,2,3,4,5,6,7];const f3=x=>x.toFixed(3);
+function bars(list,lab){return{list,lab}}
+function build(m){const st=[];let fits=0;
+if(m==='Filter'){st.push({alive:all,cls:{},b:bars(all.map(i=>[i,COR[i]]),'|correlation with SalePrice| (threshold 0.5)'),fits:0,msg:'Filter looks only at the data: correlation of each feature with the target. No model is trained.'});
+const keep=all.filter(i=>COR[i]>=.5);st.push({alive:keep,cls:Object.fromEntries(all.filter(i=>!keep.includes(i)).map(i=>[i,'doom'])),b:bars(all.map(i=>[i,COR[i]]),'|correlation| (threshold 0.5)'),fits:0,msg:'Keep correlation ≥ 0.5: '+keep.length+' features. It keeps BOTH twins (1stFlrSF and TotalBsmtSF) because it looks at one feature at a time and never asks whether they repeat each other.'});
+st.push({alive:keep,cls:Object.fromEntries(keep.map(i=>[i,'win'])),b:bars(keep.map(i=>[i,COR[i]]),'Kept'),fits:0,msg:'Final squad: '+keep.map(i=>F[i]).join(', ')+'. CV score of this set = '+f3(score(keep))+'. Fast, but the threshold is arbitrary.'})}
+if(m==='Embedded'){const im=all.map(i=>imp(i,all)),sorted=[...im].sort((a,b)=>a-b),med=(sorted[3]+sorted[4])/2;
+st.push({alive:all,cls:{},b:bars(all.map(i=>[i,im[i]]),'|coef| from ONE Ridge fit (twins split their credit)'),fits:5,msg:'Fit Ridge once (5 fits to score it with CV). The twins share credit: 1stFlrSF '+f3(im[2])+', TotalBsmtSF '+f3(im[3])+'.'});
+const keep=all.filter(i=>im[i]>=med);st.push({alive:keep,cls:Object.fromEntries(all.filter(i=>!keep.includes(i)).map(i=>[i,'doom'])),b:bars(all.map(i=>[i,im[i]]),'threshold = median = '+f3(med)),fits:5,msg:'threshold="median" keeps about half: everything at or above '+f3(med)+'. All the weak ones go at once, with no refit.'});
+st.push({alive:keep,cls:Object.fromEntries(keep.map(i=>[i,'win'])),b:bars(keep.map(i=>[i,im[i]]),'Kept'),fits:5,msg:'Final: '+keep.map(i=>F[i]).join(', ')+'. Score '+f3(score(keep))+'. In class: 131 of 262 kept, RF validation 0.846.'})}
+if(m==='RFE'||m==='RFECV'){let S=[...all];const path=[];fits=0;
+while(S.length>(m==='RFE'?4:1)){const im=S.map(i=>[i,imp(i,S)]);fits+=m==='RFECV'?5:1;const w=im.reduce((a,b)=>b[1]<a[1]?b:a);path.push({S:[...S],im,w:w[0]});S=S.filter(i=>i!==w[0])}
+path.forEach((p,k)=>st.push({alive:p.S,cls:{[p.w]:'doom'},b:bars(p.im,'Refit on '+p.S.length+' features: |coef|'+(m==='RFECV'?' · CV score '+f3(score(p.S)):'')),fits:m==='RFECV'?5*(k+1):k+1,msg:'Round '+(k+1)+': refit Ridge on '+p.S.length+' features. Weakest = '+F[p.w]+' ('+f3(p.im.find(x=>x[0]===p.w)[1])+'), so it goes.'+(p.w===3?' Note: TotalBsmtSF looked weak only because its twin 1stFlrSF was sharing the credit.':'')}));
+if(m==='RFE'){const im=S.map(i=>[i,imp(i,S)]);st.push({alive:S,cls:Object.fromEntries(S.map(i=>[i,'win'])),b:bars(im,'Final refit: |coef|'),fits:path.length+1,msg:'4 left: '+S.map(i=>F[i]).join(', ')+'. After TotalBsmtSF left, 1stFlrSF jumped to '+f3(imp(2,S))+': this is why RFE refits. A one-shot top-4 could differ. Score '+f3(score(S))+'.'})}
+else{const sizes=path.map(p=>p.S).concat([S]);const sc=sizes.map(s=>[s.length,score(s)]);const best=sc.reduce((a,b)=>b[1]>a[1]?b:a);const bS=sizes.find(s=>s.length===best[0]);
+st.push({alive:bS,cls:Object.fromEntries(bS.map(i=>[i,'win'])),b:{list:sc.map(x=>[x[0],x[1]]),lab:'Mean CV score by number of features',sizes:1},fits:5*sizes.length+1,msg:'CV score for each size along the RFE path. The best is '+best[0]+' features ('+f3(best[1])+'). RFECV used importances to choose WHICH to drop and the CV score to choose HOW MANY. In class: 182 for Ridge.'})}}
+if(m==='Forward'||m==='Backward'){let S=m==='Forward'?[]:[...all],cur=score(S),k=0;fits=0;
+while(true){const cands=m==='Forward'?all.filter(i=>!S.includes(i)):[...S];if(!cands.length||(m==='Backward'&&S.length===1))break;
+const tr=cands.map(i=>[i,score(m==='Forward'?S.concat(i):S.filter(x=>x!==i))]);fits+=5*tr.length;const b=tr.reduce((a,x)=>x[1]>a[1]?x:a);const gain=b[1]-cur;k++;
+const stop=m==='Forward'?gain<.005:gain<-.01;
+st.push({alive:S.length?[...S]:[],cls:Object.fromEntries(cands.map(i=>[i,i===b[0]?(stop?'cand':m==='Forward'?'win':'doom'):'cand'])),b:bars(tr,(m==='Forward'?'CV score if we ADD each candidate':'CV score if we REMOVE each one')+' (now '+f3(cur)+')'),fits,line:m==='Forward'?(stop?3:2):0,msg:'Round '+k+': try '+tr.length+' candidates × 5 folds. Best: '+(m==='Forward'?'add ':'remove ')+F[b[0]]+' → '+f3(b[1])+' ('+(gain>=0?'+':'')+f3(gain)+'). '+(stop?(m==='Forward'?'Gain below tol = 0.005: stop.':'Removing anything now costs more than tol = 0.01: stop.'):m==='Forward'?'Add it.':'Remove it.')});
+if(stop)break;S=m==='Forward'?S.concat(b[0]):S.filter(x=>x!==b[0]);cur=b[1]}
+st.push({alive:S,cls:Object.fromEntries(S.map(i=>[i,'win'])),b:bars(S.map(i=>[i,VAL[i]>0?VAL[i]:0]),'Selected'),fits,line:4,msg:'Final '+S.length+' features: '+S.map(i=>F[i]).join(', ')+'. Score '+f3(cur)+'. '+fits+' fits in total. Greedy: good, not guaranteed best.'})}
+return st}
+const MS=['Filter','Embedded','RFE','RFECV','Forward','Backward'],BASE={Filter:'Data only',Embedded:'Importances, 1 fit',RFE:'Importances, refit each round',RFECV:'Importances + CV for how many',Forward:'CV score',Backward:'CV score'};
+const CODE=['selected, best = [], 0','while candidates:','    scores = {f: cv_score(selected + [f]) for f in candidates}','    if max(scores.values()) - best < tol: break','    selected.append(argmax(scores))'];
+let mM='RFE',mI=0,mS=build('RFE');
+$('ms-btns').innerHTML=MS.map(m=>'<button data-m="'+m+'">'+m+'</button>').join('');
+const mB=[...document.querySelectorAll('#ms-btns button')];
+function mDraw(){mB.forEach(b=>b.classList.toggle('on',b.dataset.m===mM));const s=mS[mI];
+$('ms-name').textContent=mM;$('ms-base').textContent=BASE[mM];$('ms-fits').textContent=s.fits;$('ms-pos').textContent='Step '+(mI+1)+' of '+mS.length;
+$('ms-chips').innerHTML=all.map(i=>'<span class="chip '+(s.cls[i]||(s.alive.includes(i)?'':'out'))+'">'+F[i]+'</span>').join('');
+$('ms-blab').textContent=s.b.lab;const mx=Math.max(...s.b.list.map(x=>Math.abs(x[1])),.001);
+$('ms-bars').innerHTML=s.b.list.map(x=>'<div class="row"><span class="n">'+(s.b.sizes?x[0]+' features':F[x[0]])+'</span><div class="trk"><span class="'+(x[1]<0?'r':'')+'" style="width:'+(Math.abs(x[1])/mx*100)+'%"></span></div><span class="v">'+f3(x[1])+'</span></div>').join('');
+const cd=$('ms-code');cd.hidden=mM!=='Forward';if(mM==='Forward'){cd.innerHTML=CODE.map((c,i)=>'<div'+(i===s.line?' class="on"':'')+'></div>').join('');[...cd.children].forEach((d,i)=>d.textContent=CODE[i])}
+$('ms-msg').textContent=s.msg}
+mB.forEach(b=>b.addEventListener('click',()=>{mM=b.dataset.m;mS=build(mM);mI=0;mDraw()}));
+$('ms-next').addEventListener('click',()=>{mI=Math.min(mS.length-1,mI+1);mDraw()});$('ms-prev').addEventListener('click',()=>{mI=Math.max(0,mI-1);mDraw()});$('ms-reset').addEventListener('click',()=>{mI=0;mDraw()});mDraw();
+
+/* 5. Class results */
+const RR=[['Dummy',-.005,.003,'all'],['Ridge',.774,.044,'262'],['Random forest',.858,2.456,'262'],['SelectFromModel + RF',.846,1.006,'131'],['RFE + RF',.862,1.589,'120'],['RFECV + RF',.846,4.934,'182']];
+function rDraw(t){const mx=t?5:1;$('r-rows').innerHTML=RR.map(r=>{const v=t?r[2]:r[1];return '<div class="row"><span class="n">'+r[0]+' ('+r[3]+')</span><div class="trk"><span class="'+(t?'r':'')+'" style="width:'+(Math.max(0,v)/mx*100)+'%"></span></div><span class="v">'+(t?v.toFixed(2)+' s':v.toFixed(3))+'</span></div>'}).join('');
+$('r-msg').textContent=t?'RFECV is the slowest of these (4.9 s per fit) because it cross-validates inside every fold. Forward/backward were too slow to cross-validate at all.':'RFE with 120 features slightly beat the forest with all 262 (0.862 vs 0.858) and is simpler. RFECV chose 182 features that were best for Ridge, not for the forest.'}
+seg([$('r-val'),$('r-fit')],b=>rDraw(b.id==='r-fit'));rDraw(false);
+
+/* 6. Relevance */
+const VB=[...document.querySelectorAll('#relevance [data-v]')];
+function vDraw(){const on=VB.filter(b=>b.classList.contains('on')).map(b=>b.dataset.v);
+const rel={mom:on.includes('mom')?(on.includes('mom2')?'tie with its copy':'relevant'):null,mom2:on.includes('mom2')?(on.includes('mom')?'tie with mom':'relevant'):null,grandma:on.includes('grandma')?(on.includes('mom')||on.includes('mom2')?'irrelevant given mom':'relevant (missing info)'):null,sibling:on.includes('sibling')?'relevant, not causal':null};
+$('v-chips').innerHTML=Object.entries(rel).filter(x=>x[1]).map(([k,v])=>'<span class="chip '+(v.startsWith('irrelevant')?'doom':v.startsWith('tie')?'cand':'best')+'">'+k+': '+v+'</span>').join('')||'<span class="note">No features: nothing to predict with.</span>';
+let m=[];if(on.includes('mom')&&on.includes('mom2'))m.push('Duplicated mom: one predicts the other, so there is no right answer about which to keep.');
+if(on.includes('grandma')&&(on.includes('mom')||on.includes('mom2')))m.push('Grandma predicts the SNP, but adds nothing once you know mom (conditional independence).');
+if(on.includes('grandma')&&!on.includes('mom')&&!on.includes('mom2'))m.push('Without mom, grandma becomes relevant: missing information makes features relevant.');
+if(on.includes('sibling'))m.push('Sibling helps predict but does not cause the SNP: relevance is not causality.');
+$('v-msg').textContent=m.join(' ')||'Mom alone: the most relevant feature, and the true cause.'}
+VB.forEach(b=>b.addEventListener('click',()=>{b.classList.toggle('on');vDraw()}));vDraw();
+
+/* 7. Quiz */
+quiz('quiz',[
+['Exercise 4.1: floor_area scale 500 sqft, coef 30,000. Prediction change for +100 sqft?',['+$30,000','+$6,000','+$150','+$600'],1,'30,000 × 100 / 500 = 6,000. And B → A is −2,000 − 8,000 = −10,000. This is the model, not a causal effect.'],
+['Brute force on Iris (4 features): how many non-empty subsets?',['4','16','15','24'],2,'2⁴ − 1 = 15. Complexity O(2^d); with d = 262 it is about 7 × 10^78.'],
+['A colleague runs SelectFromModel on all of X_train, then cross-validates a forest on the kept columns. Problem?',['None','The selector saw the validation folds: leakage, optimistic scores','SelectFromModel needs a forest','It must go after the forest'],1,'Selection is data-dependent like scaling. Put it in the pipeline after preprocessing and before the final model so each training fold refits it.'],
+['Fit Ridge once, keep the top 120 by |coef|. Same as RFE(Ridge(), n_features_to_select=120)?',['Always','Not necessarily'],1,'RFE refits after each removal. When a correlated partner is removed, the other one can become more important.'],
+['90 features → keep ~7, and 8 features → keep ~7. Which direction?',['Forward for both','Backward for both','Forward, then backward','Backward, then forward'],2,'Pick the direction that reaches the target in fewer rounds: forward needs ~7 rounds in case 1; backward needs 1 round in case 2.'],
+['Exercise 4.2: which statements are true? (A) Association-based filters ignore interactions between features. (B) You can prune linear-model features with tiny |coef|. (C) Forward search always finds the best set. (D) RFE and backward are the same. (E) rfe.ranking_ follows one fit\'s importances.',['A and B','A only','A, B and C','All of them'],0,'A (filter) and B (embedded) are true. Forward is greedy; RFE uses importances while backward uses the CV score; RFE refits, so its ranking can differ from one fit.']]);
+}
+</script>
+</body>
+</html>

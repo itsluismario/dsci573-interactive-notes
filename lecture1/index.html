@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 1 Classification metrics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<div class="lnav" id="lnav" data-l="1" role="navigation" aria-label="Lectures"></div>
+<h1>Lecture 1: Classification metrics<br>catching spies at the gate</h1>
+<p>Fraud detection is a gate with guards. Each transaction is a traveller; a few are enemy spies (fraud, the <b>positive</b> class). The guards can arrest a traveller (predict 1) or let them pass (predict 0). This page shows why "99.8% correct" can still mean the guards caught nobody, and which numbers tell the real story.</p>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#trap">Accuracy trap</a><a href="#matrix">Confusion matrix</a><a href="#report">Report and averages</a><a href="#threshold">Threshold</a><a href="#curves">PR, AP and ROC</a><a href="#choose">Choosing a metric</a><a href="#workflow">Weights and workflow</a><a href="#practice">Practice</a>
+</div></nav>
+
+<section class="band" id="trap"><div class="wrap two">
+<div>
+<h2>The accuracy trap: a guard who never arrests anyone</h2>
+<p>In the class data only <b>0.17%</b> of transactions are fraud. <code>DummyClassifier(strategy="most_frequent")</code> always predicts "non-fraud" and gets <b>99.83%</b> validation accuracy while catching <b>0</b> of the 103 fraud cases. Logistic regression gets 99.93%: almost the same accuracy, but it catches 71 cases.</p>
+<div class="war"><b>In war</b>A guard who waves everyone through is right 998 times out of 1,000, because almost nobody is a spy. He is still useless: every spy walks in. When the enemy is rare, accuracy hides the only thing that matters.</div>
+<p class="ask">Ask yourself: how many spies did we catch, and how many innocent travellers did we arrest?</p>
+<p>"Positive" does not mean "good". It is just the class we want to find. "True/false" says if the guard was right; "positive/negative" says what the guard decided.</p>
+</div>
+<div class="sim">
+<div class="ctrl">
+<button id="t-p1" class="on">Class numbers</button><button id="t-p2">Quiz case (8,000)</button><button id="t-p3">M arrests too many</button>
+<div class="rng"><label for="t-n">Travellers</label><input id="t-n" class="numin" type="number" min="10" step="1"></div>
+<div class="rng"><label for="t-f">Real spies</label><input id="t-f" class="numin" type="number" min="0" step="1"></div>
+<div class="rng"><label for="t-a">M arrests</label><input id="t-a" class="numin" type="number" min="0" step="1"></div>
+<div class="rng"><label for="t-c">Spies among arrests</label><input id="t-c" class="numin" type="number" min="0" step="1"></div>
+</div>
+<div class="big"><div><small>Lazy guard accuracy</small><b id="t-acc0"></b></div><div><small>Model M accuracy</small><b id="t-acc1"></b></div><div><small>Spies M caught (recall)</small><b id="t-rec"></b></div></div>
+<div class="scroll"><table><thead><tr><th>Guard</th><th class="num">TP caught</th><th class="num">FN missed</th><th class="num">FP false alarm</th><th class="num">TN</th><th class="num">Precision</th><th class="num">F1</th></tr></thead><tbody id="t-tab"></tbody></table></div>
+<div class="msg" id="t-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="matrix"><div class="wrap two">
+<div>
+<h2>Confusion matrix: one question, one denominator</h2>
+<p>sklearn puts <b>actual</b> classes in rows and <b>predicted</b> in columns, class 0 first: <code>[[TN, FP], [FN, TP]]</code>. With <code>labels=[0, 1]</code>, <code>.ravel()</code> gives <code>tn, fp, fn, tp</code>. Always check the axes before reading one.</p>
+<p>Every metric picks a group of travellers (the <b>denominator</b>) and asks how many in that group were spies caught (the <b>numerator</b>). Click a metric: green cells are the numerator, blue cells the denominator.</p>
+<div class="war"><b>In war</b><b>Precision</b>: of the people we locked up, how many were real spies? (Trust in the arrests.) <b>Recall</b>: of all the spies who came, how many did we lock up? (Coverage of the enemy.) <b>FPR</b>: of all innocent travellers, how many did we harass?</div>
+<p class="ask">Decoder for quiz questions: find the group right after "Of the…". That group is the denominator.</p>
+<ul class="mix">
+<li>"Of the transactions we <b>flag</b>…" → predicted-positive column → <b>precision</b>.</li>
+<li>"Of all the <b>actual</b> fraud…" → actual-positive row → <b>recall</b>.</li>
+<li>"Of the <b>legitimate</b> ones, how many flagged…" → actual-negative row → <b>FPR</b>.</li>
+</ul>
+<p>High precision means a small <b>fraction</b> of alerts are false alarms, not necessarily a small <b>number</b> of false alarms.</p>
+</div>
+<div class="sim">
+<div class="ctrl" id="m-btns"></div>
+<div class="cm" aria-label="Confusion matrix">
+<span></span><span class="h">Predicted non-fraud (0)</span><span class="h">Predicted fraud (1)</span>
+<span class="h">Actual non-fraud (0)</span><div class="c" id="m-TN"><b>59,695</b><small>TN: innocent, let through</small></div><div class="c" id="m-FP"><b>12</b><small>FP: innocent, arrested</small></div>
+<span class="h">Actual fraud (1)</span><div class="c" id="m-FN"><b>32</b><small>FN: spy got in</small></div><div class="c" id="m-TP"><b>71</b><small>TP: spy caught</small></div>
+</div>
+<div class="formula" id="m-f"></div>
+<div class="msg" id="m-q"></div>
+<div class="note" style="margin-top:8px">Logistic regression on the class validation set (59,810 transactions).</div>
+</div>
+</div></section>
+
+<section class="band" id="report"><div class="wrap two">
+<div>
+<h2>Reading the report: macro vs weighted</h2>
+<pre>              precision    recall  f1-score   support
+   Non-fraud      0.999     1.000     1.000     59707
+       Fraud      0.855     0.689     0.763       103
+    accuracy                          0.999     59810
+   macro avg      0.927     0.845     0.882     59810
+weighted avg      0.999     0.999     0.999     59810</pre>
+<p><b>Support</b> = number of <b>actual</b> examples of that class (103 spies), not the number flagged (83).</p>
+<p>Both averages first compute the metric <b>per class</b>, then average. <b>Macro</b>: every class counts the same. <b>Weighted</b>: each class counts by its support. F1 averages average the per-class F1 values.</p>
+<div class="war"><b>In war</b>Two units report their success. The border patrol checked 59,707 civilians and the counter-spy unit faced 103 spies. A <b>weighted</b> report lets the huge civilian unit drown out the spy unit. A <b>macro</b> report gives each unit one equal vote, so a failing spy unit shows up.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="w-p1" class="on">Class report (recall)</button><button id="w-p2">10 fraud vs 990 legit</button>
+<div class="rng"><label for="w-r1">Fraud recall</label><input id="w-r1" type="range" min="0" max="1" step="0.001"><output id="w-r1o"></output></div>
+<div class="rng"><label for="w-r0">Non-fraud recall</label><input id="w-r0" type="range" min="0" max="1" step="0.001"><output id="w-r0o"></output></div>
+<div class="rng"><label for="w-s1">Fraud support</label><input id="w-s1" class="numin" type="number" min="1"></div>
+<div class="rng"><label for="w-s0">Non-fraud support</label><input id="w-s0" class="numin" type="number" min="1"></div></div>
+<div class="big"><div><small>Macro recall</small><b id="w-mac"></b></div><div><small>Weighted recall</small><b id="w-wei"></b></div></div>
+<div class="formula" id="w-f"></div>
+<div class="msg" id="w-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="threshold"><div class="wrap two">
+<div>
+<h2>The threshold: how suspicious before we arrest?</h2>
+<p>Logistic regression gives a fraud <b>score</b> (probability). The threshold turns it into a decision: flag when score ≥ t. <code>predict</code> uses 0.5. Changing t <b>does not refit</b> the model: the scores stay the same, only the decisions change.</p>
+<ul class="mix"><li>Lower t → more arrests → recall goes up or stays the same; precision <b>usually</b> falls, but can rise.</li><li>Higher t → fewer arrests → recall goes down or stays; precision usually rises.</li></ul>
+<div class="war"><b>In war</b>The threshold is the alert level at the gate. On high alert, guards arrest anyone a bit suspicious: few spies get in, but many innocents are detained. On low alert, guards only arrest the obvious ones: arrests are reliable, but spies slip through.</div>
+<div class="scroll"><table><thead><tr><th class="num">t (class)</th><th class="num">FP</th><th class="num">FN</th><th class="num">TP</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th></tr></thead><tbody>
+<tr><td class="num">0.90</td><td class="num">10</td><td class="num">47</td><td class="num">56</td><td class="num">0.848</td><td class="num">0.544</td><td class="num">0.663</td></tr>
+<tr><td class="num">0.50</td><td class="num">12</td><td class="num">32</td><td class="num">71</td><td class="num">0.855</td><td class="num">0.689</td><td class="num">0.763</td></tr>
+<tr><td class="num">0.10</td><td class="num">26</td><td class="num">21</td><td class="num">82</td><td class="num">0.759</td><td class="num">0.796</td><td class="num">0.777</td></tr>
+<tr><td class="num">0.01</td><td class="num">113</td><td class="num">15</td><td class="num">88</td><td class="num">0.438</td><td class="num">0.854</td><td class="num">0.579</td></tr>
+</tbody></table></div>
+<p>An <b>operating point</b> is the set of metrics at one chosen threshold.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><button data-t="0.5" class="on">t = 0.50</button><button data-t="0.8">t = 0.80</button><button data-t="0.72">t = 0.72</button><button data-t="0.69">t = 0.69</button><button data-t="0.2">Highest t with recall 1</button>
+<div class="rng"><label for="h-t">Threshold t</label><input id="h-t" type="range" min="0" max="1" step="0.01" value="0.5"><output id="h-to"></output></div></div>
+<div class="note">12 toy travellers placed by fraud score. Red S = spy, green N = innocent. Shaded = arrested. Yellow ring = a mistake.</div>
+<div class="strip" id="h-strip"></div>
+<div class="cm" style="grid-template-columns:7.5em minmax(0,1fr) minmax(0,1fr)">
+<span></span><span class="h">Predicted 0</span><span class="h">Predicted 1</span>
+<span class="h">Actual 0</span><div class="c"><b id="h-TN"></b><small>TN</small></div><div class="c"><b id="h-FP"></b><small>FP false alarm</small></div>
+<span class="h">Actual 1</span><div class="c"><b id="h-FN"></b><small>FN missed spy</small></div><div class="c"><b id="h-TP"></b><small>TP caught</small></div>
+</div>
+<div class="big"><div><small>Precision</small><b id="h-p"></b></div><div><small>Recall</small><b id="h-r"></b></div><div><small>F1</small><b id="h-f1"></b></div><div><small>FPR</small><b id="h-fpr"></b></div></div>
+<div class="msg" id="h-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="curves"><div class="wrap two">
+<div>
+<h2>PR curve, AP and ROC AUC: judging the whole ranking</h2>
+<p>A <b>PR curve</b> plots precision against recall for every threshold. Top right is good. Flagging everything gives recall 1 and precision = <b>prevalence</b> (the share of positives), the reference line.</p>
+<p><b>Average precision (AP)</b> = Σ (Rₙ − Rₙ₋₁) · Pₙ. Each time a new spy is found, recall steps up by 1/(number of spies), and that step is multiplied by the precision at that moment. It rewards putting spies <b>near the top</b> of the ranking. It is not the trapezoid area. Use <code>average_precision_score</code>.</p>
+<p><b>ROC curve</b>: recall (TPR) against FPR. <b>ROC AUC</b> = chance that a random spy gets a higher score than a random innocent (ties count half). 1 = perfect order, 0.5 = random.</p>
+<div class="war"><b>In war</b>Interrogators line suspects up from most to least suspicious and work down the line. AP asks: did the real spies come early in the line? AUC asks: if you grab one spy and one civilian at random, is the spy ranked higher? Neither picks a cut-off point; F1, precision and recall do.</div>
+<p>Class numbers: AP = 0.747, ROC AUC = 0.973. AUC looks great because there are so many easy negatives; AP is lower because false alarms are large <b>relative to the few alerts</b>.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="a-prev">← Previous</button><button id="a-next">Next →</button><button id="a-reset">Reset</button><span class="pos" id="a-pos"></span>
+<span class="lab">Ranking</span><button data-r="0" class="on">Quiz case (P1.4)</button><button data-r="1">Perfect</button><button data-r="2">Poor</button></div>
+<div class="note">Suspects ordered by score, highest first. ▲ spy, ● innocent. Each step lowers the threshold by one suspect.</div>
+<div class="chips" id="a-rank" style="margin:6px 0 10px"></div>
+<div class="fig" style="height:240px"><svg id="a-svg" role="img" aria-label="Precision-recall steps and AP rectangles"></svg></div>
+<div class="big"><div><small>AP so far</small><b id="a-ap"></b></div><div><small>Final AP</small><b id="a-apf"></b></div><div><small>ROC AUC of this ranking</small><b id="a-auc"></b></div></div>
+<div class="msg" id="a-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="choose"><div class="wrap two">
+<div>
+<h2>Choosing a metric starts with what happens after an alert</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Question</th><th>Measure</th><th>Also inspect</th></tr></thead><tbody>
+<tr><td>What fraction of all decisions are right?</td><td>Accuracy</td><td>Class proportions, error types</td></tr>
+<tr><td>How reliable are the alerts?</td><td>Precision</td><td>Recall, number of alerts</td></tr>
+<tr><td>How many positives do we catch?</td><td>Recall</td><td>Precision or alert capacity</td></tr>
+<tr><td>Both, at this threshold?</td><td>F1</td><td>Whether its trade-off fits</td></tr>
+<tr><td>Retrieving rare positives?</td><td>PR curve, AP</td><td>Prevalence, operating region</td></tr>
+<tr><td>Ranking positives above negatives?</td><td>ROC curve, AUC</td><td>FPR and recall in the region you use</td></tr>
+</tbody></table></div>
+<p>F1 ignores TN, so piling up correct civilians does not change it. F1 does not encode real costs; if each error has a cost, use <code>c_FP·FP + c_FN·FN</code>.</p>
+<div class="war"><b>In war</b>A low-cost check (a second look at a passport) can accept many false alarms. Shooting on sight cannot. Same model, different threshold, because the action after the alert is different.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Why a small FPR can still flood the team</span><button id="f-p1" class="on">Class example</button><button id="f-p2">Common fraud (5%)</button>
+<div class="rng"><label for="f-n">Transactions</label><input id="f-n" class="numin" type="number" min="100"></div>
+<div class="rng"><label for="f-k">Actual fraud</label><input id="f-k" class="numin" type="number" min="1"></div>
+<div class="rng"><label for="f-r">Recall</label><input id="f-r" type="range" min="0.05" max="1" step="0.01"><output id="f-ro"></output></div>
+<div class="rng"><label for="f-x">FPR</label><input id="f-x" type="range" min="0" max="0.1" step="0.001"><output id="f-xo"></output></div></div>
+<div class="big"><div><small>Spies caught</small><b id="f-tp"></b></div><div><small>Innocents flagged</small><b id="f-fp"></b></div><div><small>Precision</small><b id="f-pr"></b></div></div>
+<div class="msg" id="f-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="workflow"><div class="wrap two">
+<div>
+<h2>Class weights and a leak-free workflow</h2>
+<p>The threshold changes decisions after fitting. <code>class_weight</code> changes the <b>fitting</b>: <code>{0: 1, 1: 10}</code> makes each fraud example count 10 times in the loss; <code>"balanced"</code> uses inverse class frequency.</p>
+<div class="scroll"><table><thead><tr><th>CV (train only)</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th><th class="num">AP</th><th class="num">AUC</th></tr></thead><tbody>
+<tr><td>Unweighted</td><td class="num">0.865</td><td class="num">0.610</td><td class="num">0.714</td><td class="num">0.743</td><td class="num">0.962</td></tr>
+<tr><td>Fraud weight 10</td><td class="num">0.751</td><td class="num">0.805</td><td class="num">0.776</td><td class="num">0.752</td><td class="num">0.971</td></tr>
+<tr><td>Balanced</td><td class="num">0.062</td><td class="num">0.892</td><td class="num">0.116</td><td class="num">0.729</td><td class="num">0.951</td></tr>
+</tbody></table></div>
+<div class="war"><b>In war</b>Telling recruits in training "a missed spy is 10 times worse than a wrong arrest" changes how they learn to look. Moving the alert level only changes when trained guards act. "Balanced" overreacts here: recall 0.89 but almost every arrest is an innocent.</div>
+<p>Imbalance alone is not a reason to resample. If you resample, do it inside training folds only.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="s-prev">← Previous</button><button id="s-next">Next →</button><button id="s-reset">Reset</button><span class="pos" id="s-pos"></span></div>
+<div class="state"><div><small>Stage</small><b id="s-st"></b></div><div><small>Data used</small><b id="s-data"></b></div></div>
+<div class="code" id="s-code"></div>
+<div class="msg" id="s-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="practice"><div class="wrap two">
+<div>
+<h2>Practice</h2>
+<p>Tap an option. Use the decoder: what is the group right after "Of the…"?</p>
+<h3>Common mix-ups</h3>
+<ul class="mix">
+<li><b>Positive ≠ correct.</b> Positive is the class we look for; true/false says if the guess was right.</li>
+<li><b>FPR ≠ 1 − precision.</b> FPR divides by actual negatives; 1 − precision divides by alerts.</li>
+<li><b>AUC is not accuracy.</b> Accuracy changes with the threshold; AUC summarizes all thresholds.</li>
+<li><b>Support</b> is how many actual examples of the class exist.</li>
+<li><b><code>zero_division=0</code></b> reports 0 when precision is 0/0 (the dummy flags nobody). It is a convention, not a measurement.</li>
+<li><b><code>y_true</code> goes first</b> in every metric function.</li>
+<li><b><code>scoring</code> ≠ loss.</b> <code>refit="average_precision"</code> picks the winner; logistic regression still fits with log loss.</li>
+<li><b>Never pick the threshold on test.</b> Validation chooses t; test is opened once, at the end.</li>
+</ul>
+</div>
+<div id="quiz"></div>
+</div></section>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+/* 1. Accuracy trap */
+const TP_=[[59810,103,83,71],[8000,32,46,28],[8000,32,400,31]];
+function tSet(i){['n','f','a','c'].forEach((k,j)=>$('t-'+k).value=TP_[i][j]);tDraw()}
+function tDraw(){
+let n=Math.max(1,+$('t-n').value),f=Math.min(n,Math.max(0,+$('t-f').value)),a=Math.min(n,Math.max(0,+$('t-a').value)),c=Math.min(f,a,Math.max(0,+$('t-c').value));
+const fp=a-c,fn=f-c,tn=n-f-fp,acc0=(n-f)/n,acc1=(c+tn)/n,rec=f?c/f:0,pre=a?c/a:0,f1=(2*c+fp+fn)?2*c/(2*c+fp+fn):0;
+$('t-acc0').textContent=pct(acc0,2);$('t-acc1').textContent=pct(acc1,2);$('t-rec').textContent=c+' of '+f;
+const row=(nm,tp,fn,fp,tn,p,f)=>'<tr><td>'+nm+'</td><td class="num">'+tp.toLocaleString()+'</td><td class="num">'+fn.toLocaleString()+'</td><td class="num">'+fp.toLocaleString()+'</td><td class="num">'+tn.toLocaleString()+'</td><td class="num">'+p+'</td><td class="num">'+f+'</td></tr>';
+$('t-tab').innerHTML=row('Lazy guard (dummy)',0,f,0,n-f,'0 (0/0)','0')+row('Model M',c,fn,fp,tn,pre.toFixed(3),f1.toFixed(3));
+$('t-msg').textContent=acc1>acc0?'M makes '+(fp+fn)+' mistakes and the lazy guard makes '+f+', so M wins on accuracy too and catches '+c+' spies. Never answer "the baseline is more accurate" from memory: count.':'The lazy guard has equal or higher accuracy ('+f+' mistakes vs '+(fp+fn)+' for M), yet catches nobody. M catches '+c+' spies but makes '+fp+' false arrests. Accuracy alone would pick the useless guard.'}
+['n','f','a','c'].forEach(k=>$('t-'+k).addEventListener('input',()=>{[$('t-p1'),$('t-p2'),$('t-p3')].forEach(b=>b.classList.remove('on'));tDraw()}));
+seg([$('t-p1'),$('t-p2'),$('t-p3')],b=>tSet(+b.id.slice(-1)-1));tSet(0);
+
+/* 2. Metric picker */
+const CM={TN:59695,FP:12,FN:32,TP:71};
+const MD={
+'Precision':{n:['TP'],d:['TP','FP'],f:'TP / (TP + FP) = 71 / 83 = 0.855',q:'Of the travellers we arrested, how many were real spies? Look at the predicted-fraud column.'},
+'Recall (TPR)':{n:['TP'],d:['TP','FN'],f:'TP / (TP + FN) = 71 / 103 = 0.689',q:'Of all the spies who came, how many did we catch? Look at the actual-fraud row. Also called sensitivity.'},
+'FPR':{n:['FP'],d:['FP','TN'],f:'FP / (FP + TN) = 12 / 59,707 = 0.0002',q:'Of all the innocent travellers, how many did we arrest? Look at the actual non-fraud row. FPR = 1 − specificity.'},
+'Accuracy':{n:['TP','TN'],d:['TP','TN','FP','FN'],f:'(TP + TN) / total = 59,766 / 59,810 = 0.9993',q:'Of all decisions, how many were right? The whole table. Can be 99.8% and catch no spy.'},
+'F1':{n:['TP'],d:['TP','FP','FN'],f:'2TP / (2TP + FP + FN) = 142 / 186 = 0.763',q:'One number that is high only if precision AND recall are high. It ignores TN.'},
+'Support (fraud)':{n:[],d:['TP','FN'],f:'TP + FN = 103',q:'How many actual spies exist? Not how many we flagged (83).'}};
+const mN=Object.keys(MD);
+$('m-btns').innerHTML=mN.map((k,i)=>'<button data-m="'+i+'">'+k+'</button>').join('');
+const mB=[...document.querySelectorAll('#m-btns button')];
+function mPick(i){mB.forEach((b,j)=>b.classList.toggle('on',i===j));const o=MD[mN[i]];
+['TN','FP','FN','TP'].forEach(k=>{$('m-'+k).className='c '+(o.n.includes(k)?'num':o.d.includes(k)?'den':'off')});
+$('m-f').textContent=o.f;$('m-q').textContent=o.q}
+mB.forEach((b,i)=>b.addEventListener('click',()=>mPick(i)));mPick(0);
+
+/* 3. Macro vs weighted */
+function wSet(p){const v=p?[.2,1,10,990]:[.689,1,103,59707];$('w-r1').value=v[0];$('w-r0').value=v[1];$('w-s1').value=v[2];$('w-s0').value=v[3];wDraw()}
+function wDraw(){const r1=+$('w-r1').value,r0=+$('w-r0').value,s1=Math.max(1,+$('w-s1').value),s0=Math.max(1,+$('w-s0').value);
+$('w-r1o').textContent=r1.toFixed(3);$('w-r0o').textContent=r0.toFixed(3);
+const mac=(r1+r0)/2,wei=(r1*s1+r0*s0)/(s1+s0);$('w-mac').textContent=mac.toFixed(3);$('w-wei').textContent=wei.toFixed(3);
+$('w-f').textContent='macro = ('+r1.toFixed(3)+' + '+r0.toFixed(3)+') / 2   ·   weighted = ('+r1.toFixed(3)+'×'+s1+' + '+r0.toFixed(3)+'×'+s0+') / '+(s1+s0);
+$('w-msg').textContent=wei-mac>.05?'Weighted ('+wei.toFixed(3)+') hides the weak fraud class, like accuracy does. Macro ('+mac.toFixed(3)+') shows it because the small class gets an equal vote. Keep the fraud row visible.':Math.abs(wei-mac)<=.05?'Macro and weighted are close: the classes perform similarly, or the supports are similar.':'Here the small class does better, so macro is higher than weighted. Macro is not always lower.'}
+['w-r1','w-r0','w-s1','w-s0'].forEach(i=>$(i).addEventListener('input',()=>{$('w-p1').classList.remove('on');$('w-p2').classList.remove('on');wDraw()}));
+seg([$('w-p1'),$('w-p2')],b=>wSet(b.id==='w-p2'));wSet(0);
+
+/* 4. Threshold strip */
+const TS=[[.05,0],[.12,0],[.2,1],[.28,0],[.35,1],[.42,0],[.55,1],[.62,0],[.7,1],[.73,0],[.85,1],[.93,1]];
+const hB=[...document.querySelectorAll('#threshold [data-t]')];let hPrev=null;
+function hStats(t){let tp=0,fp=0,fn=0,tn=0;TS.forEach(([s,y])=>{const f=s>=t;if(f&&y)tp++;else if(f)fp++;else if(y)fn++;else tn++});return{tp,fp,fn,tn}}
+function hDraw(){const t=+$('h-t').value;$('h-to').textContent=t.toFixed(2);hB.forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.t-t)<.001));
+const st=hStats(t);
+let h='<div class="flag" style="left:'+(t*100)+'%"></div><div class="tline" style="left:calc('+(t*100)+'% - 1px)"></div>';
+TS.forEach(([s,y])=>{const f=s>=t,bad=f!==!!y;h+='<div class="pt '+(y?'s':'n')+(bad?' bad':'')+'" style="left:'+(4+s*92)+'%" title="score '+s+'">'+(y?'S':'N')+'</div>'});
+[0,.25,.5,.75,1].forEach(v=>h+='<span class="ax" style="left:'+(4+v*92)+'%">'+v+'</span>');
+$('h-strip').innerHTML=h;
+['TP','FP','FN','TN'].forEach(k=>$('h-'+k).textContent=st[k.toLowerCase()]);
+const p=st.tp+st.fp?st.tp/(st.tp+st.fp):NaN,r=st.tp/6,f1=2*st.tp/(2*st.tp+st.fp+st.fn),fpr=st.fp/6;
+$('h-p').textContent=isNaN(p)?'0/0':p.toFixed(3);$('h-r').textContent=r.toFixed(3);$('h-f1').textContent=f1.toFixed(3);$('h-fpr').textContent=fpr.toFixed(3);
+let m='At t = '+t.toFixed(2)+': '+(st.tp+st.fp)+' arrests, '+st.tp+' spies caught, '+st.fp+' innocents arrested, '+st.fn+' spies missed.';
+if(hPrev&&t<hPrev.t){const pp=hPrev.p;if(!isNaN(pp)&&!isNaN(p)&&p>pp+1e-9)m+=' You lowered t and precision went UP ('+pp.toFixed(3)+' → '+p.toFixed(3)+'): the newly arrested traveller was a spy. Precision is not guaranteed to fall.';else if(!isNaN(pp)&&!isNaN(p)&&p<pp-1e-9)m+=' You lowered t: precision fell ('+pp.toFixed(3)+' → '+p.toFixed(3)+') because an innocent joined the arrests.'}
+if(r===1)m+=' Recall is 1: every spy is caught.';
+$('h-msg').textContent=m;hPrev={t,p}}
+$('h-t').addEventListener('input',hDraw);
+hB.forEach(b=>b.addEventListener('click',()=>{$('h-t').value=b.dataset.t;hDraw()}));hDraw();
+
+/* 5. AP stepper */
+const RK=[[1,1,1,0,1,1,0,0,0,0,0,0,0,1],[1,1,1,1,1,1,0,0,0,0,0,0,0,0],[0,1,0,0,1,0,0,1,0,0,1,0,1,1]];
+let aR=0,aK=0;const aS=$('a-svg');
+function apOf(r,k){const P=r.reduce((a,b)=>a+b,0);let tp=0,ap=0,pts=[];for(let i=0;i<k;i++){if(r[i]){tp++;ap+=(1/P)*(tp/(i+1));pts.push({r:tp/P,p:tp/(i+1),add:1})}else pts.push({r:tp/P,p:tp/(i+1),add:0})}return{ap,pts,P}}
+function auc(r){let pos=[],neg=[];r.forEach((y,i)=>(y?pos:neg).push(r.length-i));let c=0;pos.forEach(a=>neg.forEach(b=>c+=a>b?1:a===b?.5:0));return c/(pos.length*neg.length)}
+const aDraw=()=>{const r=RK[aR],W=aS.clientWidth,H=aS.clientHeight;if(!W)return;const{ap,pts,P}=apOf(r,aK),L=40,R=12,T=10,B=30;
+const X=v=>L+(W-L-R)*v,Y=v=>T+(H-T-B)*(1-v);let g='';
+[0,.5,1].forEach(v=>{g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v+'</text><text x="'+X(v)+'" y="'+(H-10)+'" text-anchor="middle">'+v+'</text>'});
+const prev=P/r.length;g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(prev)+'" y2="'+Y(prev)+'" stroke="var(--mute)" stroke-dasharray="5 4"/>';
+let lr=0;pts.forEach(q=>{if(q.add){g+='<rect x="'+X(lr)+'" y="'+Y(q.p)+'" width="'+(X(q.r)-X(lr))+'" height="'+(Y(0)-Y(q.p))+'" fill="var(--olive)" fill-opacity=".28" stroke="var(--olive)"/>';lr=q.r}});
+pts.forEach((q,i)=>g+='<circle cx="'+X(q.r)+'" cy="'+Y(q.p)+'" r="'+(i===aK-1?6:3.5)+'" fill="'+(r[i]?'var(--red)':'var(--blue)')+'"/>');
+g+='<text x="'+(W-R)+'" y="'+(Y(prev)-6)+'" text-anchor="end">prevalence '+prev.toFixed(2)+'</text>';
+aS.innerHTML=g};
+const aRO=new ResizeObserver(aDraw);aRO.observe(aS);
+function aUpd(){const r=RK[aR];$('a-rank').innerHTML=r.map((y,i)=>'<span class="chip'+(i<aK?(y?' doom':' best'):'')+'">'+(i+1)+' '+(y?'▲':'●')+'</span>').join('');
+const{ap,pts,P}=apOf(r,aK),fin=apOf(r,r.length).ap;$('a-ap').textContent=ap.toFixed(3);$('a-apf').textContent=fin.toFixed(3);$('a-auc').textContent=auc(r).toFixed(3);$('a-pos').textContent='Step '+aK+' of '+r.length;
+const last=pts[aK-1];$('a-msg').textContent=!last?'Start at the top of the ranking. Each step flags one more suspect (lowers the threshold).':last.add?'▲ Spy found: recall steps up by 1/'+P+'. Rectangle = (1/'+P+') × precision '+last.p.toFixed(3)+' = '+(last.p/P).toFixed(3)+'. AP so far = '+ap.toFixed(3)+'.':'● Innocent flagged: recall does not move, so no rectangle. Precision drops to '+last.p.toFixed(3)+', and the next spy will be counted with that lower height.';aDraw()}
+$('a-next').addEventListener('click',()=>{aK=Math.min(RK[aR].length,aK+1);aUpd()});$('a-prev').addEventListener('click',()=>{aK=Math.max(0,aK-1);aUpd()});$('a-reset').addEventListener('click',()=>{aK=0;aUpd()});
+seg([...document.querySelectorAll('#curves [data-r]')],b=>{aR=+b.dataset.r;aK=0;aUpd()});aUpd();
+
+/* 6. FPR flood */
+function fSet(p){const v=p?[100000,5000,.8,.01]:[100000,100,.8,.01];$('f-n').value=v[0];$('f-k').value=v[1];$('f-r').value=v[2];$('f-x').value=v[3];fDraw()}
+function fDraw(){const n=+$('f-n').value,k=Math.min(n,+$('f-k').value),r=+$('f-r').value,x=+$('f-x').value;$('f-ro').textContent=pct(r,0);$('f-xo').textContent=pct(x,1);
+const tp=Math.round(r*k),fp=Math.round(x*(n-k)),p=tp+fp?tp/(tp+fp):0;$('f-tp').textContent=tp.toLocaleString();$('f-fp').textContent=fp.toLocaleString();$('f-pr').textContent=pct(p);
+$('f-msg').textContent='FPR '+pct(x,1)+' of '+(n-k).toLocaleString()+' innocents = '+fp.toLocaleString()+' false arrests, against '+tp.toLocaleString()+' real spies. Precision = '+tp+' / '+(tp+fp)+' = '+pct(p)+'. '+(p<.2?'A "small" FPR still buries the team in false alarms when spies are rare. This is why PR curves matter for rare positives.':'With more common positives, the same FPR hurts precision much less.')}
+['f-n','f-k','f-r','f-x'].forEach(i=>$(i).addEventListener('input',()=>{$('f-p1').classList.remove('on');$('f-p2').classList.remove('on');fDraw()}));
+seg([$('f-p1'),$('f-p2')],b=>fSet(b.id==='f-p2'));fSet(0);
+
+/* 7. Workflow stepper */
+const WC=['fraud_dev, fraud_test = train_test_split(df, test_size=0.3, stratify=y)','fraud_fit, fraud_valid = train_test_split(fraud_dev, test_size=0.3, stratify=...)','search = GridSearchCV(pipe, grid, scoring=scoring, refit="average_precision")','search.fit(X_fit, y_fit)','p, r, t = precision_recall_curve(y_valid, proba_valid)','t* = highest precision among thresholds with recall >= 0.8','test_pred = proba_test >= t*   # opened once'];
+const WS=[['Seal the orders','All data','Split off the test set first and lock it away. stratify keeps about 0.17% fraud in each part; it does not balance the classes.',0],
+['Field exercise set','Development data','Split again: fit data to train, validation data to pick the threshold later.',1],
+['Compare candidates','X_fit only (CV)','Cross-validation inside X_fit compares logistic regression and trees. "test_" in cv_results_ means held-out folds, not the test set.',2],
+['Pick the winner','X_fit only','refit="average_precision" chooses the winner (LogReg, C = 0.1 in class, AP 0.746) and refits it on all of X_fit.',3],
+['Set the alert level','Validation','Scores of the frozen model on validation give every possible threshold.',4],
+['Rule for t','Validation','Among thresholds with recall ≥ 0.8, take the highest precision: t = 0.096, precision 0.776, recall 0.806. This score is now optimistic: we used it to choose.',5],
+['Open the sealed orders','Test, once','Test: precision 0.773, recall 0.804, F1 0.788, AP 0.745, AUC 0.979. Report it honestly. Changing the model now would turn test into validation.',6]];
+let sI=0;function sDraw(){const s=WS[sI];$('s-st').textContent=s[0];$('s-data').textContent=s[1];$('s-msg').textContent=s[2];$('s-pos').textContent='Step '+(sI+1)+' of '+WS.length;$('s-code').innerHTML=WC.map((c,i)=>'<div class="'+(i===s[3]?'on':'')+'"></div>').join('');[...$('s-code').children].forEach((d,i)=>d.textContent=WC[i])}
+$('s-next').addEventListener('click',()=>{sI=Math.min(WS.length-1,sI+1);sDraw()});$('s-prev').addEventListener('click',()=>{sI=Math.max(0,sI-1);sDraw()});$('s-reset').addEventListener('click',()=>{sI=0;sDraw()});sDraw();
+
+/* 8. Quiz */
+quiz('quiz',[
+['"Of the parts we flag as defective, what fraction really are defective?"',['Precision','Recall','FPR','Accuracy'],0,'The group after "Of the" is the flagged parts: the predicted-positive column. That is precision.'],
+['"Of all the welds that are not defects, what fraction get flagged?"',['Precision','FPR','Recall','Specificity'],1,'The group is actual negatives (non-defects), and flagged ones among them are false alarms: FP / (FP + TN) = FPR.'],
+['"Draw one defect and one non-defect at random. How often does the defect get the higher score?"',['F1','Average precision','ROC AUC','Recall'],2,'Random pair, one of each class, compared by score with no threshold: that is the definition of ROC AUC.'],
+['A detector flags all 59,810 transactions. Recall and precision?',['Recall 1, precision 0.17%','Recall 1, precision 1','Recall 0.17%, precision 1','Both 0'],0,'It catches all 103 spies (recall 1), but precision = 103 / 59,810 ≈ 0.17%. Perfect recall alone is useless for a team that checks every alert.'],
+['Moving the threshold from 0.5 to 0.1 for the same fitted model...',['Refits the model with new weights','Changes the scores','Changes only the decisions','Changes the ROC AUC'],2,'Scores and AUC stay the same; only which transactions are flagged changes. Refitting is what class_weight does.'],
+['10 fraud with recall 0.2 and 990 legit with recall 1.0. Weighted recall?',['0.6','0.992','0.2','1.0'],1,'(0.2×10 + 1.0×990) / 1000 = 0.992. Macro would be 0.6 and would show the weak fraud class.']]);
+}
+</script>
+</body>
+</html>

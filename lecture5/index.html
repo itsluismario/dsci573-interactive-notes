@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 5 Regularization</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<div class="lnav" id="lnav" data-l="5" role="navigation" aria-label="Lectures"></div>
+<h1>Lecture 5: Regularization<br>an army on a budget</h1>
+<p>A model trains by minimizing a loss. Regularization adds a price for complexity: <b>Loss + α · Complexity</b>. α (alpha in sklearn, λ in textbooks) sets how strict the budget is. L0 charges per soldier, L1 per kilo of gear, L2 per kilo squared. Each budget shapes a different army.</p>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#overfit">Overfitting and Ridge</a><a href="#norms">L0, L1, L2</a><a href="#tables">Class runs</a><a href="#path">Regularization path</a><a href="#select">Lasso for selection</a><a href="#practice">Practice</a>
+</div></nav>
+
+<section class="band" id="overfit"><div class="wrap two">
+<div>
+<h2>Huge opposite weights: the sign of overfitting</h2>
+<p>Ordinary least squares minimizes <code>‖Xw − y‖²</code>. With degree-23 polynomial features it passes through every training point using enormous weights of opposite sign (x⁷: −1,244, x⁹: +1,186 in class) that cancel exactly at the training points and explode between them.</p>
+<p><b>Ridge</b> (L2) minimizes <code>‖Xw − y‖² + α‖w‖²</code>. The penalty on the sum of squared weights stops that cancelling game, so the curve stays calm even at high degree. Larger α → smaller weights → simpler model. α = 0 is plain least squares. Choose α with cross-validation.</p>
+<div class="war"><b>In war</b>Without a budget, two generals keep adding troops on opposite sides of the line; they cancel on the practice field, but on real ground the slightest change sends one side crashing through. A tax on the square of each army's size makes giant opposing armies too expensive, so the front stays stable.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button data-d="3" class="on">Degree 3</button><button data-d="23">Degree 23</button><button id="o-ols">α = 0 (OLS)</button><button id="o-new">New noise</button>
+<div class="rng"><label for="o-a">α (log scale)</label><input id="o-a" type="range" min="-8" max="2" step="0.25" value="-2"><output id="o-ao"></output></div></div>
+<div class="big"><div><small>Train R²</small><b id="o-tr"></b></div><div><small>Validation R²</small><b id="o-va"></b></div><div><small>‖w‖² (size of the army)</small><b id="o-w"></b></div></div>
+<div class="fig" style="height:290px"><svg id="o-svg" role="img" aria-label="Polynomial fit with ridge penalty"></svg></div>
+<div class="note">Toy data: 30 training points (green), 20 validation points (blue), true curve y = x³/4 − x. Basis kept well-conditioned for the browser.</div>
+<div class="msg" id="o-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="norms"><div class="wrap two">
+<div>
+<h2>Three ways to measure the size of w</h2>
+<ul class="mix">
+<li><b>L0 "norm"</b> ‖w‖₀ = number of non-zero weights = number of features used. Penalizing it is feature selection (search and score, forward/backward). Related to AIC (α = 1) and BIC (α = log n).</li>
+<li><b>L1 norm</b> ‖w‖₁ = Σ|wⱼ|. <b>Lasso</b>: <code>‖Xw − y‖² + α‖w‖₁</code>. Shrinks and sets some weights <b>exactly to 0</b> (sparsity).</li>
+<li><b>L2 norm</b> ‖w‖₂ = √Σwⱼ². <b>Ridge</b> uses its square. Shrinks the largest weights most; rarely makes any exactly 0.</li>
+</ul>
+<pre>norm([0, -2, 4], 0)   # 2.0   non-zeros
+norm([0, -2, 4], 1)   # 6.0   sum of |w|
+norm([0, -2, 4], 2)   # 4.472 sqrt(4 + 16)</pre>
+<p>Do not confuse the <b>L1 loss</b> (absolute errors, robust to outliers) with <b>L1 regularization</b> (absolute weights).</p>
+<div class="war"><b>In war</b>L0: pay a fixed fee for every soldier enlisted, however light his pack. L1: pay per kilo of gear, so some soldiers are sent home with nothing. L2: the tax grows with the square of the load, so the most overloaded soldier gets cut hardest, but everyone keeps a little.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="n-c1" class="on">Concept check 1</button><button id="n-c2">Concept check 2</button><button id="n-own">My own vectors</button></div>
+<div id="n-ctl" class="ctrl" style="border:0;padding:0;margin:0 0 10px" hidden>
+<div class="rng"><label for="n-v1">w₁</label><input id="n-v1" class="numin" style="width:100%" value="3, 0, 0"></div>
+<div class="rng"><label for="n-v2">w₂</label><input id="n-v2" class="numin" style="width:100%" value="1, 1, 1"></div>
+<div class="rng"><label for="n-v3">w₃</label><input id="n-v3" class="numin" style="width:100%" value="0, -2, 4"></div></div>
+<div class="note">All vectors give the same training error, so the penalty breaks the tie. Green = the one each penalty picks.</div>
+<div class="scroll"><table><thead><tr><th>Vector</th><th class="num">L0</th><th class="num">L1</th><th class="num">L2²</th></tr></thead><tbody id="n-tab"></tbody></table></div>
+<div class="msg" id="n-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="tables"><div class="wrap two">
+<div>
+<h2>What the class runs showed (California housing, degree 2, 44 features)</h2>
+<p>As α goes up, <code>‖Xw − y‖²</code> goes up, <code>‖w‖²</code> goes down, and the intercept stays at 2.0744 because Ridge does not penalize it.</p>
+<ul class="mix">
+<li>Ridge α = 0 has test R² −0.73: worse than predicting the mean. The degree-2 features overfit badly.</li>
+<li>Best test score at α = 0.1 (0.62). The runs jump around (α = 10 gives −3.80) because these polynomial features are nearly collinear and numerically unstable.</li>
+<li>Ridge with α = 10,000: all 44 weights still non-zero.</li>
+<li>Lasso with default α = 1: <b>0 features</b> used, R² 0.00. Too much penalty: it is the dummy model.</li>
+<li>Lasso α = 0.001: 28 features. Lasso is slower to optimize (the |w| kink at 0) and often warns "did not converge".</li>
+</ul>
+<div class="war"><b>In war</b>Set the budget too tight (Lasso α = 1) and you send every soldier home: no army, no battle. The right budget is found in drills (cross-validation), not on the real battlefield (test).</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="t-r" class="on">Ridge</button><button id="t-l">Lasso</button><span class="lab"></span><span id="t-btns" style="display:contents"></span></div>
+<div class="big"><div><small>Train R²</small><b id="t-tr"></b></div><div><small>Test R²</small><b id="t-te"></b></div><div><small id="t-nl">‖w‖²</small><b id="t-n"></b></div><div><small>‖Xw − y‖²</small><b id="t-l2"></b></div></div>
+<div class="note">Bars: test R² per α (red = selected, negative values drawn red below zero as a stub).</div>
+<div class="bars" id="t-bars"></div>
+<div class="msg" id="t-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="path"><div class="wrap two">
+<div>
+<h2>The regularization path: how each weight travels</h2>
+<p>A regularization path plots each coefficient as α grows. In class (Ridge, 6 coefficients from α = 0.001 to 1000): all end up near zero, the largest fall fastest, <code>Population Longitude</code> briefly grew and <code>AveBedrms</code> even flipped sign. Under L1, coefficients hit exactly 0 one by one.</p>
+<p><b>Properties of L2:</b> unique solution, less sensitive to X, fast, and in the worst case set α small and get OLS back. <b>Properties of L1:</b> sparse, can cope with many irrelevant features, but the solution is not unique and it is slower.</p>
+<p>Because the sign can flip as α changes, interpret regularized coefficients with a grain of salt.</p>
+<div class="war"><b>In war</b>Tighten the budget step by step and watch each unit. Under L2 every unit shrinks, the biggest fastest, and nobody is fully disbanded. Under L1 units are disbanded one after another, the least useful first.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="p-l2" class="on">L2 (Ridge)</button><button id="p-l1">L1 (Lasso)</button>
+<div class="rng"><label for="p-a">α (log scale)</label><input id="p-a" type="range" min="-3" max="3" step="0.05" value="0"><output id="p-ao"></output></div></div>
+<div class="fig" style="height:260px"><svg id="p-svg" role="img" aria-label="Coefficient paths as alpha grows"></svg></div>
+<div class="note">Toy with independent features, so no sign flips here (those need correlated features). Dashed line = current α.</div>
+<div class="big"><div><small>Non-zero weights</small><b id="p-nz"></b></div></div>
+<div class="msg" id="p-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="select"><div class="wrap two">
+<div>
+<h2>Lasso as a feature selector</h2>
+<p>L1 does shrinkage and selection in <b>one fit</b>, a fast alternative to search-and-score:</p>
+<pre>pipe_l1_rf = make_pipeline(
+    StandardScaler(),
+    SelectFromModel(Lasso(alpha=0.01, max_iter=100000)),
+    RandomForestRegressor())
+# 7 of 8 features kept; train 0.97, test 0.79</pre>
+<p><b>Scale first</b>: the penalty on wⱼ means different things if features are on different scales (see Lecture 6 for collinear twins: L2 shares weight equally, L1 picks arbitrarily).</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Penalty</th><th>Tool</th><th>Effect on weights</th><th>Notes</th></tr></thead><tbody>
+<tr><td>L0</td><td>Search and score</td><td>Counts non-zero weights: selects features</td><td>AIC, BIC (DSCI 562)</td></tr>
+<tr><td>L2</td><td><code>Ridge(alpha)</code></td><td>Shrinks, biggest most; rarely 0</td><td>Unique, fast, stable</td></tr>
+<tr><td>L1</td><td><code>Lasso(alpha)</code></td><td>Shrinks and sets some to exactly 0</td><td>Selection; slower; not unique</td></tr>
+</tbody></table></div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="l0-prev">← Previous</button><button id="l0-next">Next →</button><button id="l0-reset">Reset</button><span class="pos" id="l0-pos"></span></div>
+<div class="note">L0 by hand: score(p) = training loss + p (degree). Toy losses.</div>
+<div class="rows" id="l0-rows"></div>
+<div class="msg" id="l0-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="practice"><div class="wrap two">
+<div>
+<h2>Practice</h2>
+<h3>Common mix-ups</h3>
+<ul class="mix">
+<li><b>alpha up = more penalty</b> in Ridge/Lasso; C up = less penalty in LogisticRegression.</li>
+<li><b>Ridge does not zero weights</b>; Lasso does.</li>
+<li><b>The intercept is not penalized.</b></li>
+<li><b>L1 loss ≠ L1 regularization.</b></li>
+<li><b>Regularization usually raises training error</b> and lowers validation error.</li>
+<li><b>Lasso default α = 1</b> may kill every feature; tune it.</li>
+</ul>
+</div>
+<div id="quiz"></div>
+</div></section>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+/* 1. Ridge on polynomial */
+let seed=3;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());
+const tf=x=>x**3/4-x;let TR=[],VA=[];
+function mk(){TR=[];VA=[];for(let i=0;i<30;i++){const x=-3+6*(i+.5)/30+(rnd()-.5)*.08;TR.push([x,tf(x)+.8*gauss()])}for(let i=0;i<20;i++){const x=-3+6*rnd();VA.push([x,tf(x)+.8*gauss()])}}
+const basis=(x,d)=>{const t=x/3,T=[1,t];for(let k=2;k<=d;k++)T.push(2*t*T[k-1]-T[k-2]);return T.slice(0,d+1)};
+function fit(d,al){const n0=TR.length,m=d+1;const A=TR.map(p=>basis(p[0],d)),y=TR.map(p=>p[1]);const sa=Math.sqrt(al);for(let j=1;j<m;j++){const r=Array(m).fill(0);r[j]=sa;A.push(r);y.push(0)}
+const n=A.length,Q=A.map(r=>r.slice()),R=Array.from({length:m},()=>Array(m).fill(0));
+for(let j=0;j<m;j++){for(let k=0;k<j;k++){let s=0;for(let i=0;i<n;i++)s+=Q[i][k]*Q[i][j];R[k][j]=s;for(let i=0;i<n;i++)Q[i][j]-=s*Q[i][k]}let nr=0;for(let i=0;i<n;i++)nr+=Q[i][j]**2;nr=Math.sqrt(nr);if(nr<1e-10){nr=1e-10}R[j][j]=nr;for(let i=0;i<n;i++)Q[i][j]/=nr}
+const qy=Array(m).fill(0);for(let j=0;j<m;j++)for(let i=0;i<n;i++)qy[j]+=Q[i][j]*y[i];const c=Array(m).fill(0);for(let j=m-1;j>=0;j--){let s=qy[j];for(let k=j+1;k<m;k++)s-=R[j][k]*c[k];c[j]=R[j][j]>1e-9?s/R[j][j]:0}
+return{f:x=>basis(x,d).reduce((a,b,k)=>a+b*c[k],0),w2:c.slice(1).reduce((a,b)=>a+b*b,0)}}
+const r2=(f,D)=>{const mu=D.reduce((a,p)=>a+p[1],0)/D.length;let se=0,st=0;D.forEach(p=>{se+=(p[1]-f(p[0]))**2;st+=(p[1]-mu)**2});return 1-se/st};
+let oD=3,oOLS=false,oM=null;const oS=$('o-svg');const oB=[...document.querySelectorAll('#overfit [data-d]')];
+const oDraw=()=>{const W=oS.clientWidth,H=oS.clientHeight;if(!W||!oM)return;const L=34,R=10,T=10,B=26,X=x=>L+(W-L-R)*(x+3)/6,Y=y=>T+(H-T-B)*(1-(y+6)/12),cl=v=>Math.max(-6,Math.min(6,v));
+let g='<defs><clipPath id="oc"><rect x="'+L+'" y="'+T+'" width="'+(W-L-R)+'" height="'+(H-T-B)+'"/></clipPath></defs>';[-5,0,5].forEach(v=>g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(L-5)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v+'</text>');
+let pt=[],tt=[];for(let i=0;i<=240;i++){const x=-3+6*i/240;pt.push(X(x)+','+Y(cl(oM.f(x))));tt.push(X(x)+','+Y(cl(tf(x))))}
+g+='<polyline fill="none" stroke="var(--mute)" stroke-dasharray="4 4" points="'+tt.join(' ')+'"/><polyline clip-path="url(#oc)" fill="none" stroke="var(--red)" stroke-width="3" points="'+pt.join(' ')+'"/>';
+TR.forEach(p=>g+='<circle cx="'+X(p[0])+'" cy="'+Y(cl(p[1]))+'" r="4" fill="var(--olive)"/>');VA.forEach(p=>g+='<circle cx="'+X(p[0])+'" cy="'+Y(cl(p[1]))+'" r="4" fill="none" stroke="var(--blue)" stroke-width="2"/>');oS.innerHTML=g};
+const oRO=new ResizeObserver(oDraw);oRO.observe(oS);
+function oUpd(){const la=+$('o-a').value,al=oOLS?0:10**la;$('o-ao').textContent=oOLS?'0':al<.01?al.toExponential(0):al.toFixed(al<1?2:0);oB.forEach(b=>b.classList.toggle('on',+b.dataset.d===oD));$('o-ols').classList.toggle('on',oOLS);
+oM=fit(oD,al);const a=r2(oM.f,TR),v=r2(oM.f,VA),fr=x=>x<-10?'< −10':x.toFixed(3);$('o-tr').textContent=fr(a);$('o-va').textContent=fr(v);$('o-w').textContent=oM.w2<1e4?oM.w2.toFixed(1):oM.w2.toExponential(1);
+$('o-msg').textContent=oD===23&&al<1e-6?'Degree 23 with (almost) no penalty: 24 weights for 30 points, the curve chases every training point and swings wildly between them. Validation collapses.':oD===23&&al>10?'Strong penalty: the army is so small the curve flattens. Underfitting.':oD===23?'Same degree 23, but the L2 tax keeps the weights small, so the curve stays calm. Compare ‖w‖² with α = 0.':'Degree 3 matches the true curve: a simple model works and the penalty barely matters.';oDraw()}
+oB.forEach(b=>b.addEventListener('click',()=>{oD=+b.dataset.d;oUpd()}));$('o-ols').addEventListener('click',()=>{oOLS=!oOLS;oUpd()});$('o-a').addEventListener('input',()=>{oOLS=false;oUpd()});$('o-new').addEventListener('click',()=>{seed=Math.floor(Math.random()*1e6)+1;mk();oUpd()});mk();oUpd();
+
+/* 2. Norms */
+const NC=[[[10,0],[9,.03],[6,5]],[[100,.02],[100,0],[99.99,.02]]];let nMode=0;
+const n0=w=>w.filter(x=>x!==0).length,n1=w=>w.reduce((a,b)=>a+Math.abs(b),0),n2=w=>w.reduce((a,b)=>a+b*b,0);
+function nDraw(){const V=nMode<2?NC[nMode]:[1,2,3].map(i=>($('n-v'+i).value.match(/-?\d*\.?\d+/g)||['0']).map(Number));
+const pick=f=>{const v=V.map(f),m=Math.min(...v);return v.map(x=>Math.abs(x-m)<1e-9)};const p0=pick(n0),p1=pick(n1),p2=pick(n2);
+const fmt=x=>+x.toFixed(4)+'';
+$('n-tab').innerHTML=V.map((w,i)=>'<tr><td>w'+(i+1)+' = ['+w.join(', ')+']</td><td class="num" style="'+(p0[i]?'color:var(--ok);font-weight:600':'')+'">'+n0(w)+'</td><td class="num" style="'+(p1[i]?'color:var(--ok);font-weight:600':'')+'">'+fmt(n1(w))+'</td><td class="num" style="'+(p2[i]?'color:var(--ok);font-weight:600':'')+'">'+fmt(n2(w))+'</td></tr>').join('');
+const nm=p=>p.map((x,i)=>x?'w'+(i+1):null).filter(Boolean).join(' / ');
+$('n-msg').textContent=nMode===0?'L0 picks '+nm(p0)+': only one non-zero weight. A tiny 0.03 still counts as a whole soldier for L0.':nMode===1?'L0 picks '+nm(p0)+' (one non-zero). L1 also picks '+nm(p1)+' (sum 100 vs 100.02 and 100.01). L2 picks '+nm(p2)+': 99.99² + 0.02² = 9,998.0004 is less than 100² = 10,000. L2 prefers spreading weight over a single big one.':'L0 → '+nm(p0)+', L1 → '+nm(p1)+', L2 → '+nm(p2)+'. Type any numbers separated by commas.'}
+seg([$('n-c1'),$('n-c2'),$('n-own')],b=>{nMode=b.id==='n-c1'?0:b.id==='n-c2'?1:2;$('n-ctl').hidden=nMode<2;nDraw()});[1,2,3].forEach(i=>$('n-v'+i).addEventListener('input',nDraw));nDraw();
+
+/* 3. Class tables */
+const RT=[[0,73099.4882,7634.4579,.69,-.73],[.001,73099.7626,7071.2639,.69,-.65],[.01,73113.1963,4239.9359,.69,-.17],[.1,73222.8589,888.3987,.68,.62],[1,73437.3112,77.0152,.67,.02],[10,73597.9629,8.4983,.66,-3.8],[100,73777.7373,2.5195,.65,-3.37],[1000,74363.2804,.7118,.62,.10],[1e6,85565.942,.0008,.08,.08]];
+const LT=[[0,73213.1961,126.3422,.68,.57],[1e-6,73214.305,125.2334,.68,.57],[1e-5,73224.8601,115.4723,.68,.59],[1e-4,73358.9454,56.0572,.67,.61],[.001,73693.2203,9.863,.66,-5.08],[.01,74463.3147,3.2798,.62,.33]];
+let tL=false,tI=3;const fa=a=>a===0?'0':a>=1?a.toLocaleString():String(a);
+function tDraw(){const T=tL?LT:RT;tI=Math.min(tI,T.length-1);$('t-btns').innerHTML=T.map((r,i)=>'<button data-i="'+i+'"'+(i===tI?' class="on"':'')+'>α '+fa(r[0])+'</button>').join('');
+$('t-btns').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{tI=+b.dataset.i;tDraw()}));const r=T[tI];
+$('t-tr').textContent=r[3].toFixed(2);$('t-te').textContent=r[4].toFixed(2);$('t-nl').textContent=tL?'‖w‖₁':'‖w‖²';$('t-n').textContent=r[2].toLocaleString();$('t-l2').textContent=Math.round(r[1]).toLocaleString();
+$('t-bars').innerHTML=T.map((x,i)=>'<i class="'+(i===tI||x[4]<0?'neg':'')+'" style="height:'+(x[4]>0?x[4]*100:6)+'%;'+(i===tI?'outline:2px solid var(--ink)':'')+'" title="α '+fa(x[0])+': test '+x[4]+'"></i>').join('');
+$('t-msg').textContent=tL?(tI===4?'Lasso α = 0.001: 28 of 44 features kept, but this run did not converge and test R² is −5.08. Lasso is harder to optimize on near-collinear polynomial features.':'Lasso: as α grows, ‖w‖₁ falls from 126 to 3.3 and features drop to exactly 0. (At α = 0 Lasso should equal OLS; differences here are convergence problems.)'):(tI===3?'α = 0.1: best test R² (0.62). The loss term is a bit worse than OLS, but generalization is much better.':tI===0?'α = 0 is OLS: test R² −0.73, worse than predicting the mean.':tI===8?'α = 1,000,000: weights almost 0 (‖w‖² = 0.0008), train and test both 0.08. Underfitting.':'‖w‖² keeps falling as α grows; the intercept stays 2.0744. Test scores jump around because of numerical instability.')}
+seg([$('t-r'),$('t-l')],b=>{tL=b.id==='t-l';tI=tL?3:3;tDraw()});tDraw();
+
+/* 4. Path */
+const PW=[['MedInc',2.4],['Latitude',-1.8],['HouseAge',1.1],['AveRooms',-.7],['AveBedrms',.35],['Population',-.15]];
+let pL1=false;const pS=$('p-svg');
+const wAt=(a,al)=>pL1?Math.sign(a)*Math.max(Math.abs(a)-al/2,0):a/(1+al);
+const pDraw=()=>{const W=pS.clientWidth,H=pS.clientHeight;if(!W)return;const L=36,R=W<520?14:96,T=10,B=26,X=v=>L+(W-L-R)*(v+3)/6,Y=v=>T+(H-T-B)*(1-(v+2.6)/5.2);
+let g='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--line)"/>';[-3,0,3].forEach(v=>g+='<text x="'+X(v)+'" y="'+(H-8)+'" text-anchor="middle">α=10^'+v+'</text>');
+const cols=['var(--olive)','var(--red)','var(--blue)','var(--mute)','var(--ok)','var(--ink)'];
+PW.forEach(([n,a],k)=>{const pts=[];for(let i=0;i<=120;i++){const la=-3+6*i/120;pts.push(X(la)+','+Y(wAt(a,10**la)))}g+='<polyline fill="none" stroke="'+cols[k]+'" stroke-width="2.5" points="'+pts.join(' ')+'"/>';if(W>=520)g+='<text x="'+(W-R+6)+'" y="'+(Y(wAt(a,1e3))+4+(k-2.5)*13)+'">'+n+'</text>'});
+const la=+$('p-a').value;g+='<line x1="'+X(la)+'" x2="'+X(la)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--red)" stroke-dasharray="5 4"/>';
+PW.forEach(([n,a],k)=>g+='<circle cx="'+X(la)+'" cy="'+Y(wAt(a,10**la))+'" r="4.5" fill="'+cols[k]+'"/>');pS.innerHTML=g};
+const pRO=new ResizeObserver(pDraw);pRO.observe(pS);
+function pUpd(){const la=+$('p-a').value,al=10**la;$('p-ao').textContent=al<1?al.toFixed(3):al.toFixed(al<10?1:0);const nz=PW.filter(([n,a])=>wAt(a,al)!==0).length;$('p-nz').textContent=nz+' of 6';
+$('p-msg').textContent=pL1?(nz===6?'L1 shrinks every weight by the same amount (α/2) each step...':nz===0?'Every unit disbanded: the model predicts a constant, like Lasso with default α = 1 in class.':'L1 path: '+(6-nz)+' weight(s) already exactly 0, the smallest went first. This is built-in feature selection.'):'L2 path: every weight shrinks by the same factor 1/(1+α) in this toy, so big ones lose the most in absolute terms, and none reaches exactly 0. Non-zero: '+nz+' of 6.';pDraw()}
+seg([$('p-l2'),$('p-l1')],b=>{pL1=b.id==='p-l1';pUpd()});$('p-a').addEventListener('input',pUpd);pUpd();
+
+/* 5. L0 stepper */
+const L0=[[0,30],[1,12],[2,6.5],[3,2.1],[4,1.9],[5,1.7]];let lI=0;
+function lDraw(){const sh=L0.slice(0,lI+1);const best=sh.reduce((a,b)=>b[1]+b[0]<a[1]+a[0]?b:a);
+$('l0-rows').innerHTML=sh.map(r=>'<div class="row"><span class="n">p = '+r[0]+': '+r[1]+' + '+r[0]+'</span><div class="trk"><span class="'+(r===best?'':'r')+'" style="width:'+((r[1]+r[0])/30*100)+'%"></span></div><span class="v">'+(r[1]+r[0]).toFixed(1)+'</span></div>').join('');
+$('l0-pos').textContent='Degree '+L0[lI][0]+' of '+L0[L0.length-1][0];
+$('l0-msg').textContent=lI<3?'Form Z_p, solve for v, score = loss + p. The loss drops a lot, so the extra degree pays for itself.':lI===3?'Degree 3: score 5.1, the best so far.':'Degree '+L0[lI][0]+': the loss only drops '+(L0[lI-1][1]-L0[lI][1]).toFixed(1)+', less than the +1 fee. "To raise the degree by 1, cut the training error by at least 1." Best stays degree '+best[0]+'.'}
+$('l0-next').addEventListener('click',()=>{lI=Math.min(L0.length-1,lI+1);lDraw()});$('l0-prev').addEventListener('click',()=>{lI=Math.max(0,lI-1);lDraw()});$('l0-reset').addEventListener('click',()=>{lI=0;lDraw()});lDraw();
+
+/* 6. Quiz */
+quiz('quiz',[
+['L0 check: w₁ = [10, 0], w₂ = [9, 0.03], w₃ = [6, 5], same error. L0 picks?',['w₁','w₂','w₃'],0,'‖w₁‖₀ = 1, the others 2. L0 only counts non-zeros.'],
+['Exercise 5.1: which are true? (A) L2 makes the model less sensitive to changes in X. (B) L2 can make training performance worse. (C) L2 shrinks weights but they tend to stay non-zero.',['A only','A and C','A, B and C','None'],2,'All three. Regularization trades a bit of training fit for stability and better validation.'],
+['w₁ = [100, 0.02], w₂ = [100, 0], w₃ = [99.99, 0.02]. L2 picks?',['w₁','w₂','w₃'],2,'Squared: w₃ = 9,998.0004 < w₂ = 10,000. L0 and L1 pick w₂.'],
+['Lasso() with default α = 1 on the class data used 0 features. Why?',['A bug','The penalty is too strong for this data: underfitting','Lasso cannot do regression','The data was not scaled'],1,'α = 1 made every weight 0, like a dummy model. Lower α (tune it with CV).'],
+['Which penalty gives exactly-zero weights, and so selects features?',['L2 (Ridge)','L1 (Lasso)','Neither'],1,'L1 has a kink at 0, so the optimum often sits exactly at 0. L2 only shrinks.'],
+['As α increases in Ridge...',['‖w‖² goes up and the loss goes down','‖w‖² goes down and the loss goes up','The intercept shrinks to 0'],1,'The penalty wins more: smaller weights, worse fit on train. The intercept is not penalized.']]);
+}
+</script>
+</body>
+</html>

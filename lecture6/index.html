@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 6 Ensembles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<div class="lnav" id="lnav" data-l="6" role="navigation" aria-label="Lectures"></div>
+<h1>Lecture 6: Ensembles<br>wars are won as a team</h1>
+<p>DSCI 573. A single decision tree is a general who memorizes the last battlefield. An ensemble is an army: many models that make different mistakes and decide together. Every simulator has its buttons on top. Numbers from class come from the lecture notes; toy examples say they are toy examples.</p>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#council">War council</a><a href="#reg">Regularization</a><a href="#scale">Scaling and twins</a><a href="#tree">Single tree</a><a href="#bagging">Bagging</a><a href="#features">max_features</a><a href="#predict">Forest prediction</a><a href="#ntrees">Number of trees</a><a href="#voting">Voting</a><a href="#stacking">Stacking</a><a href="#practice">Practice</a><a href="#summary">Summary</a>
+</div></nav>
+
+<section class="band" id="council"><div class="wrap two">
+<div>
+<h2>War council: why many beat one</h2>
+<p>An <b>ensemble</b> combines several models (the "weak learners" or "base learners") trained on the same problem. The idea is the <b>wisdom of the crowd</b>: a group decides better than one person, <b>if the group is diverse</b>.</p>
+<div class="war"><b>In war</b>You ask 15 soldiers to guess where the enemy is coming from. Each one is right 65% of the time. If each soldier looks with his own eyes, the majority is almost never wrong. But if they all repeat the same rumor, it is like one soldier with 15 mouths.</div>
+<p class="ask">Ask yourself: do my models make different mistakes?</p>
+<p>The three strategies from class:</p>
+<ul class="mix">
+<li><b>Bagging</b> (random forest): many squads train <b>in parallel</b>, each on a random sample, then they vote or average.</li>
+<li><b>Boosting</b> (XGBoost, LightGBM, CatBoost): squads train <b>in a line</b>; each one fixes the mistakes of the one before. Next week.</li>
+<li><b>Stacking</b>: generals of different kinds report, and a <b>commander-in-chief</b> (meta-model) learns how much to trust each one.</li>
+</ul>
+</div>
+<div class="sim" aria-label="Majority vote simulator">
+<div class="ctrl">
+<button id="c-p1" class="on">Independent soldiers</button><button id="c-p2">All copy the rumor</button><button id="c-p3">One general only</button><button id="c-new">Another battle</button>
+<div class="rng"><label for="c-n">Soldiers</label><input id="c-n" type="range" min="1" max="51" step="2" value="15"><output id="c-no"></output></div>
+<div class="rng"><label for="c-a">Each one is right</label><input id="c-a" type="range" min="0.5" max="0.85" step="0.01" value="0.65"><output id="c-ao"></output></div>
+<div class="rng"><label for="c-r">Copy the rumor</label><input id="c-r" type="range" min="0" max="1" step="0.05" value="0"><output id="c-ro"></output></div>
+</div>
+<div class="big"><div><small>One soldier is right</small><b id="c-one"></b></div><div><small>The council is right (majority)</small><b id="c-grp"></b></div></div>
+<div class="note">One simulated battle: green was right, red was wrong.</div>
+<div class="army" id="c-army"></div>
+<div class="msg" id="c-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="reg"><div class="wrap two">
+<div>
+<h2>Regularization for classification: C, L1 and L2</h2>
+<p>Regularization is not only for least squares. <code>LogisticRegression</code> also has a penalty, and by default it is <b>L2</b>. The model minimizes:</p>
+<pre>C · (training loss) + penalty for large weights</pre>
+<p><b>C works the opposite way to alpha.</b> Large C: training loss matters more (less penalty). Small C: small weights matter more (more penalty).</p>
+<div class="war"><b>In war</b>C is how much the general cares about winning the training drill versus the budget. <b>L2</b> cuts every soldier's rations a little: nobody leaves. <b>L1</b> discharges soldiers: their weights become exactly 0 and only the essential ones stay. That is why L1 does feature selection.</div>
+<p>In class (breast cancer, F1 for class 0): L2 got 0.970 and L1 got 0.967 in validation. About the same, but L1 uses far fewer features, so the model is easier to interpret. L1 needs a different solver: <code>LogisticRegression(solver="liblinear", l1_ratio=1)</code>.</p>
+<div class="scroll"><table><thead><tr><th>Feature (from class)</th><th class="num">L2</th><th class="num">L1</th></tr></thead><tbody id="r-tab"></tbody></table></div>
+</div>
+<div class="sim">
+<div class="ctrl">
+<button data-c="-2">C = 0.01</button><button data-c="-1">C = 0.1</button><button data-c="0" class="on">C = 1</button><button data-c="1">C = 10</button><button data-c="2">C = 100</button>
+<div class="rng"><label for="r-c">C (log scale)</label><input id="r-c" type="range" min="-2" max="2" step="0.1" value="0"><output id="r-co"></output></div>
+</div>
+<div class="big"><div><small>Soldiers still serving with L2</small><b id="r-n2"></b></div><div><small>Soldiers still serving with L1</small><b id="r-n1"></b></div></div>
+<div class="note">Toy example. Green bar = weight with L2, red bar = weight with L1 (size of the weight).</div>
+<div class="rows dual" id="r-rows"></div>
+<div class="msg" id="r-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="scale"><div class="wrap two">
+<div>
+<h2>Scaling and twin features</h2>
+<p><b>When does scaling matter?</b> Not for decision trees or naive Bayes (they look at one feature at a time). Not for plain least squares (the weight just adjusts). <b>It does matter</b> for k-NN (distances) and for <b>regularized</b> models, because penalizing w² means different things when features are on different scales.</p>
+<div class="war"><b>In war</b>You charge a tax on the size of each soldier's weight. If you measure one soldier in cents and another in dollars, the cents soldier needs a huge number and pays almost all the tax, even though both fight equally well. <code>StandardScaler</code> puts everyone in the same currency.</div>
+<h3>Collinear (twin) features</h3>
+<p>Without regularization, weights of identical features go crazy. With <b>L2</b> the weight is shared equally (1/3, 1/3, 1/3) and the solution is unique. With <b>L1</b> there is no single solution: 1/2, 1/4, 1/4 or 1, 0, 0 or 1/2, 1/2, 0 all work.</p>
+<p><b>Elastic net</b> (optional) mixes both: <code>α·(l1_ratio·‖w‖₁ + (1−l1_ratio)·‖w‖₂²)</code>. It gives zeros like L1, but the solution is unique and it selects the whole group of twins, not just one. In sklearn: <code>ElasticNet</code>.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Operation 1: the tax</span><button id="s-raw" class="on">Not scaled</button><button id="s-std">With StandardScaler</button></div>
+<div class="rows" id="s-rows"></div>
+<div class="msg" id="s-msg"></div>
+<div class="ctrl" style="margin-top:16px"><span class="lab">Operation 2: three twin snipers, total medal = 1</span><button id="g-l2" class="on">L2</button><button id="g-l1">L1</button><button id="g-en">Elastic net</button><button id="g-next">Another L1 solution</button></div>
+<div class="rows" id="g-rows"></div>
+<div class="msg" id="g-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="tree"><div class="wrap two">
+<div>
+<h2>The single tree: a brilliant but nervous general</h2>
+<p>A decision tree is <b>non-parametric</b>: this does not mean "no parameters", it means the number of parameters is not fixed before training and grows with the data. It splits the space into regions R<sub>m</sub> and predicts a value c<sub>m</sub> in each: <code>ŷ = Σ c_m · 1{x ∈ R_m}</code>.</p>
+<p>If the true relationship is linear, a linear model usually wins. If it is very non-linear, the tree can win.</p>
+<div class="war"><b>In war</b>The tree is a general who memorizes the last battlefield in full detail. Change the terrain a little (a few data points) and he builds a completely different plan. He can also only attack in straight north-south or east-west lines (splits perpendicular to the axes), and he decides one step at a time without seeing the whole war (greedy).</div>
+</div>
+<div>
+<div class="scroll"><table class="stack"><thead><tr><th>Advantage</th><th>Disadvantage</th></tr></thead><tbody>
+<tr><td>Easy to draw and explain, even to non-experts.</td><td><b>High variance:</b> a small change in the data gives a different tree. Prone to overfitting.</td></tr>
+<tr><td>Captures non-linear relationships.</td><td><b>Orthogonal splits:</b> sensitive to rotating the features; huge trees when the true boundary is diagonal.</td></tr>
+<tr><td>No scaling needed; in theory handles categories and missing values.</td><td><b>Greedy:</b> picks the best split at each node, but that does not guarantee the best tree.</td></tr>
+</tbody></table></div>
+<p>On the census data (does the person earn more than 50K?): the dummy gets 0.758 and the tree gets 0.978 on train but 0.820 on validation. That gap is the overfitting the forest wants to reduce.</p>
+</div>
+</div></section>
+
+<section class="band" id="bagging"><div class="wrap two">
+<div>
+<h2>Bagging: each squad trains on its own draw</h2>
+<p>If you train many trees the same way on the same data, they make the same mistakes, and averaging changes nothing. To make them different, each tree gets a <b>bootstrap sample</b>: from n rows you draw n rows <b>with replacement</b>. Some rows appear twice and others are missing.</p>
+<ul class="mix"><li><b>Bagging</b> (bootstrap aggregating): samples with replacement, then combine the predictions.</li><li><b>Pasting</b>: samples <b>without</b> replacement.</li></ul>
+<div class="war"><b>In war</b>Each squad draws recruits from a helmet. After you draw one, you put him back in the helmet. So one recruit can train twice in the same squad and another can stay in the barracks.</div>
+<p>Each tree draws on its own. Two identical samples are not impossible, but with lots of data it almost never happens.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="b-ex" class="on">Example from class</button><button id="b-new">New draw</button><button id="b-wr" class="on">With replacement (bagging)</button><button id="b-wo">Without replacement (pasting)</button></div>
+<div class="note">Recruits 0 to 5. Red = drawn more than once.</div>
+<div class="trees" id="b-trees"></div>
+<div class="msg" id="b-msg" style="margin-top:12px"></div>
+</div>
+</div></section>
+
+<section class="band" id="features"><div class="wrap two">
+<div>
+<h2>Random forest: random features at every crossroads</h2>
+<p>Even with different samples, if <code>education</code> is very useful, most trees pick it at the root and end up alike. Random forest adds a <b>second source of randomness</b>: at <b>each split</b> it only considers a random subset of features (<code>max_features</code>) and picks the best split among those.</p>
+<div class="war"><b>In war</b>At every crossroads, the captain can only ask a few scouts drawn at random. If the best scout was not drawn this time, he may be drawn at the next crossroads. That way the squads take different roads.</div>
+<p class="ask">Question from class: what if you pick the features once per tree instead of at every split?</p>
+<p>A tree that never gets an important feature cannot use it anywhere. With a new draw at every split, that feature can show up further down. You get randomness without losing information for good. Compare both modes in the simulator.</p>
+<p>The balance: too little randomness leaves similar trees; too much leaves weak trees. <code>ExtraTreesClassifier</code> adds even more randomness: it also picks random thresholds.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="f-split" class="on">New draw at each split</button><button id="f-tree">One draw per tree</button><button id="f-new">New tree</button>
+<div class="rng"><label for="f-k">max_features</label><input id="f-k" type="range" min="1" max="7" step="1" value="2"><output id="f-ko"></output></div></div>
+<div class="note">Toy example with census features. Higher number = more useful feature. At each node, green = the one picked among the candidates.</div>
+<div class="tree3" id="f-tree3"></div>
+<div class="big" style="margin-top:12px"><div><small>Trees with education in some node (out of 1,000)</small><b id="f-any"></b></div><div><small>Trees with education at the root</small><b id="f-root"></b></div></div>
+<div class="msg" id="f-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="predict"><div class="wrap two">
+<div>
+<h2>How the forest predicts</h2>
+<p>Classification: each tree gives <b>probabilities</b> (the class proportions in its leaf). sklearn <b>averages</b> those probabilities and picks the class with the highest average. This <b>can differ</b> from counting votes.</p>
+<p>Regression: each tree gives a number and <code>RandomForestRegressor</code> averages them.</p>
+<p>Trees are trained <b>independently</b>: no tree learns from earlier trees. (That would be boosting.)</p>
+<div class="war"><b>In war</b>Three spies send reports: "80% sure they will not attack", "75%", "10%". The general does not count raised hands: he averages how confident each report is. One very sure spy counts more than two spies who are unsure.</div>
+<pre>forest.predict_proba(x)  == mean of tree.predict_proba(x)
+forest.predict(x)        == class with the highest mean</pre>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="p-ex" class="on">Example from class</button><button id="p-diff">Vote ≠ average</button>
+<div class="rng"><label for="p-1">Tree 1: P(&gt;50K)</label><input id="p-1" type="range" min="0" max="1" step="0.0001" value="0.007778"><output id="p-1o"></output></div>
+<div class="rng"><label for="p-2">Tree 2: P(&gt;50K)</label><input id="p-2" type="range" min="0" max="1" step="0.0001" value="0.0725"><output id="p-2o"></output></div>
+<div class="rng"><label for="p-3">Tree 3: P(&gt;50K)</label><input id="p-3" type="range" min="0" max="1" step="0.0001" value="0.203393"><output id="p-3o"></output></div></div>
+<div class="big"><div><small>Average P(&gt;50K)</small><b id="p-avg"></b></div><div><small>Forest (average) says</small><b id="p-for"></b></div><div><small>Majority vote would say</small><b id="p-maj"></b></div></div>
+<div class="rows" id="p-rows"></div>
+<div class="msg" id="p-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="ntrees"><div class="wrap two">
+<div>
+<h2>More trees? It helps until it flattens</h2>
+<p>The 100-tree forest raised validation from 0.820 (single tree) to 0.848, but it takes longer. There is still a train-validation gap: averaging does not make overfitting impossible.</p>
+<p><b>More trees ≠ deeper trees.</b> More depth lets each tree learn finer details (more overfitting). More trees just averages more opinions from the same procedure: the average becomes stable and the gain flattens out.</p>
+<div class="war"><b>In war</b>Sending more squads calms the noise of battle, but each squad costs rations (time and memory). Going from 100 to 200 squads won nothing here. And if every squad has the same bad map (bad features), more troops will not fix the map.</div>
+<div class="scroll"><table class="stack"><thead><tr><th>Hyperparameter</th><th>Controls</th><th>In war</th></tr></thead><tbody>
+<tr><td><code>n_estimators</code></td><td>Number of trees. More = more stable average, more cost.</td><td>How many squads you send</td></tr>
+<tr><td><code>max_depth</code></td><td>Depth of each tree. Smaller = simpler patterns.</td><td>How many orders in a row a captain can give</td></tr>
+<tr><td><code>min_samples_leaf</code></td><td>Minimum rows in a leaf. Larger = less overfitting.</td><td>Never decide based on one spy's report</td></tr>
+<tr><td><code>max_features</code></td><td>Candidate features per split. Fewer = more different trees, but weaker ones.</td><td>How many scouts you ask at each crossroads</td></tr>
+</tbody></table></div>
+</div>
+<div class="sim">
+<div class="ctrl" id="n-btns"></div>
+<div class="big"><div><small>Validation</small><b id="n-val"></b></div><div><small>Train</small><b id="n-tr"></b></div><div><small>Fit time</small><b id="n-t"></b></div></div>
+<div class="fig"><svg id="n-svg" role="img" aria-label="Training and validation accuracy by number of trees"></svg></div>
+<div class="msg" id="n-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="voting"><div class="wrap two">
+<div>
+<h2>Voting: generals from different armies</h2>
+<p>Bagging combines models of the <b>same type</b>. <b>Averaging</b> combines <b>very different</b> models: logistic regression, a tree, a forest and an SVM.</p>
+<ul class="mix"><li>Regression: plain average (<code>VotingRegressor</code>).</li><li>Classification (<code>VotingClassifier</code>): <code>voting="hard"</code> uses <code>predict</code> and counts votes. <code>voting="soft"</code> averages <code>predict_proba</code> and takes the larger class. Use soft if you trust the probabilities.</li></ul>
+<div class="war"><b>In war</b>Hard = each general raises a hand. Soft = each general says how sure he is, and you average. Watch out for the tree general: he always shouts 100% or 0%. His probabilities are bad.</div>
+<p>Calling <code>fit</code> on the VotingClassifier fits all of its models (it does not take pre-fit models). It works best when errors are independent:</p>
+<div class="scroll"><table><thead><tr><th>Example</th><th>log reg</th><th>forest</th><th>svm</th><th>Averaged</th></tr></thead><tbody><tr><td>1</td><td>✅</td><td>✅</td><td>❌</td><td>✅</td></tr><tr><td>2</td><td>✅</td><td>❌</td><td>✅</td><td>✅</td></tr><tr><td>3</td><td>❌</td><td>✅</td><td>✅</td><td>✅</td></tr></tbody></table></div>
+<h3>Results from class (validation)</h3>
+<div class="rows" id="v-res"></div>
+<p class="note">Voting takes ~29 s per fit versus 0.18 s for the forest. Why not always do it? Slower, less interpretable, more code to maintain (the Netflix Prize).</p>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">People who do earn &gt;50K (y = 1), from class</span><button data-e="0">Example 1</button><button data-e="1" class="on">Example 2</button><button data-e="2">Example 3</button><button data-e="3">Example 4</button>
+<button id="v-hard">Hard</button><button id="v-soft" class="on">Soft</button><button id="v-dt">Remove the tree</button></div>
+<div class="gens" id="v-gens"></div>
+<div class="big"><div><small id="v-lab">Result</small><b id="v-out"></b></div><div><small>Prediction</small><b id="v-pred"></b></div></div>
+<div class="msg" id="v-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="stacking"><div class="wrap two">
+<div>
+<h2>Stacking: the commander learns whom to trust</h2>
+<p>Instead of averaging, the outputs of the base models become <b>features</b> of another model: the <b>meta-model</b> (blender). For classification it is logistic regression by default.</p>
+<ul class="mix"><li>Its features are the <b>predictions</b> of the models, not the original features. Number of coefficients = number of base models.</li><li>The meta-model is trained with <code>cross_val_predict</code>: predictions on rows each model did not see. The <code>estimators_</code> are fit on the full X.</li><li>If you also cross-validate the stacking model, you get loops within loops within loops.</li></ul>
+<div class="war"><b>In war</b>The commander does not listen to everyone equally. He checks reports on battles the advisors had not studied (so they cannot cheat) and learns: "I trust Logistic a lot, the Forest quite a bit, the Tree and the SVM almost not at all".</div>
+<p>Coefficients learned in class: logistic 3.95, forest 2.28, tree 0.06, SVM 0.004, intercept −3.19. The SVM is almost ignored: maybe bad hyperparameters, or its information was already covered. Since it was also the most expensive, they removed it: Stacking got 0.857, taking 2.9 s versus 29 s for voting.</p>
+<p>With <code>final_estimator=DecisionTreeClassifier(max_depth=3)</code> the meta-model is a tree, and that one did like the SVM. A useful strategy: generate many models with random hyperparameters and stack them all.</p>
+</div>
+<div class="sim">
+<div class="ctrl"><button data-s="0">Example 1</button><button data-s="1" class="on">Example 2</button><button data-s="2">Example 3</button><button data-s="3">Example 4</button>
+<div class="rng"><label for="k-0">Logistic P(1)</label><input id="k-0" type="range" min="0" max="1" step="0.001"><output id="k-0o"></output></div>
+<div class="rng"><label for="k-1">Tree P(1)</label><input id="k-1" type="range" min="0" max="1" step="0.001"><output id="k-1o"></output></div>
+<div class="rng"><label for="k-2">Forest P(1)</label><input id="k-2" type="range" min="0" max="1" step="0.001"><output id="k-2o"></output></div>
+<div class="rng"><label for="k-3">SVM P(1)</label><input id="k-3" type="range" min="0" max="1" step="0.001"><output id="k-3o"></output></div></div>
+<div class="note">Each advisor's contribution = coefficient × its probability. Hand calculation with the numbers from class.</div>
+<div class="rows" id="k-rows"></div>
+<div class="big"><div><small>z = intercept + sum</small><b id="k-z"></b></div><div><small>Commander's P(&gt;50K)</small><b id="k-p"></b></div><div><small>Decision</small><b id="k-d"></b></div></div>
+<div class="msg" id="k-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="practice"><div class="wrap two">
+<div>
+<h2>Practice: exercises 6.1 and 6.2</h2>
+<p>Tap an option. You will see if it is right and why.</p>
+<h3>Common mix-ups</h3>
+<ul class="mix">
+<li><b>Feature randomness is per split</b>, not per tree. Per tree, an excluded feature is lost for that whole tree.</li>
+<li><b>Random forest is not sequential.</b> Trees are independent and train in parallel (<code>n_jobs=-1</code>). In a line, fixing errors, is boosting.</li>
+<li><b>Bagging vs pasting:</b> with replacement vs without replacement.</li>
+<li><b>The forest averages probabilities</b>, it does not count class votes.</li>
+<li><b>C is the opposite of alpha:</b> large C = less penalty.</li>
+<li><b>In stacking</b> the meta-model's features are the models' outputs, not the original columns.</li>
+<li><b>Set <code>random_state</code></b> so you can reproduce the result. Confidence comes from good evaluation, not from finding the seed with the best score.</li>
+<li><b>Do not use the test set</b> to compare models: same 5 stratified folds of train for every model.</li>
+</ul>
+</div>
+<div id="quiz"></div>
+</div></section>
+
+<section class="band" id="summary"><div class="wrap">
+<h2>Summary: the order of battle</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Technique</th><th>How it trains</th><th>How it combines</th><th>In war</th><th>sklearn</th></tr></thead><tbody>
+<tr><td><b>Random forest</b></td><td>Trees in parallel, bootstrap + random features at each split</td><td>Average of probabilities (or numbers)</td><td>Squads with recruits and scouts drawn at random</td><td><code>RandomForestClassifier</code> / <code>Regressor</code></td></tr>
+<tr><td><b>Voting</b></td><td>Different models, each on all of train</td><td>Hard: votes. Soft: average of <code>predict_proba</code></td><td>Council of generals from different armies</td><td><code>VotingClassifier</code> / <code>Regressor</code></td></tr>
+<tr><td><b>Stacking</b></td><td>Different models + meta-model on CV predictions</td><td>A model learns the weights</td><td>Commander who learns whom to trust</td><td><code>StackingClassifier</code> / <code>Regressor</code></td></tr>
+<tr><td><b>Boosting</b> (next week)</td><td>In a line, each fixes the previous one</td><td>Sum of corrections</td><td>Waves that fill the gaps the last wave left</td><td>XGBoost, LightGBM, CatBoost</td></tr>
+</tbody></table></div>
+<div class="two" style="margin-top:12px">
+<div>
+<h3>When to use a random forest</h3>
+<p>Tabular data, non-linear relationships, and you do not know which feature combinations matter. Start with a moderate forest, check the cross-validation, and decide if more tuning is worth the cost.</p>
+<p><b>Strengths:</b> one of the best off-the-shelf models without heavy tuning, no scaling needed, less overfitting than one tree, trains in parallel, sees a broader picture of the data.</p>
+<p><b>Weaknesses:</b> more memory and time, hard to interpret, usually weak on high-dimensional sparse data like text (compare with linear models there).</p>
+</div>
+<div>
+<h3>Takeaways</h3>
+<p>Ensembles usually work very well and tree-based ones are very popular, but they trade speed and simplicity for accuracy. Hyperparameter search multiplies the slowness. Stacking is slower than voting because of its internal fitting, but can gain accuracy, and you get a coefficient for each base model.</p>
+<p>Fernández-Delgado et al. (2014) compared 179 classifiers on 121 datasets: random forest came first, RBF SVM second.</p>
+</div>
+</div>
+</div></section>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const pct=x=>(x*100).toFixed(1)+'%';
+const seg=(btns,fn)=>btns.forEach(b=>b.addEventListener('click',()=>{btns.forEach(x=>x.classList.toggle('on',x===b));fn(b)}));
+
+/* 1. Council */
+function maj(N,p){let s=0;for(let k=Math.floor(N/2)+1;k<=N;k++){let lc=0;for(let i=0;i<k;i++)lc+=Math.log(N-i)-Math.log(i+1);s+=Math.exp(lc+k*Math.log(p)+(N-k)*Math.log(1-p))}return s}
+function cDraw(){
+const cN=+$('c-n').value,cA=+$('c-a').value,cR=+$('c-r').value;
+$('c-no').textContent=cN;$('c-ao').textContent=pct(cA);$('c-ro').textContent=Math.round(cR*100)+'%';
+const g=cR*cA+(1-cR)*maj(cN,cA);
+$('c-one').textContent=pct(cA);$('c-grp').textContent=pct(g);
+let shared=Math.random()<cR,sv=Math.random()<cA,right=0,h='';
+for(let i=0;i<cN;i++){const ok=shared?sv:Math.random()<cA;right+=ok;h+='<i class="'+(ok?'':'x')+'" title="soldier '+(i+1)+'"></i>'}
+$('c-army').innerHTML=h;
+const win=right>cN/2;
+let m='In this battle '+right+' of '+cN+' were right, so the council was '+(win?'right':'wrong')+'. ';
+if(cN===1)m+='One general only: the council cannot be better than him.';
+else if(cR>=.95)m+='Everyone copies the same rumor: they are all right or all wrong together. Combining copies does not help.';
+else if(cR===0)m+='With independent errors, the majority is right much more often than each soldier. That is the diversity an ensemble needs.';
+else m+='The more they copy the rumor, the more the group advantage disappears.';
+$('c-msg').textContent=m}
+['c-n','c-a','c-r'].forEach(i=>$(i).addEventListener('input',cDraw));
+seg([$('c-p1'),$('c-p2'),$('c-p3')],b=>{if(b.id==='c-p1'){$('c-n').value=15;$('c-r').value=0}if(b.id==='c-p2'){$('c-n').value=15;$('c-r').value=1}if(b.id==='c-p3'){$('c-n').value=1;$('c-r').value=0}cDraw()});
+$('c-new').addEventListener('click',cDraw);
+cDraw();
+
+/* 2. Regularization */
+const RF=[['mean concave points',-2.4],['worst area',-1.8],['mean concavity',-1.2],['mean radius',-0.9],['mean texture',-0.5],['mean smoothness',-0.2]];
+const RT=[['mean radius',-0.542448,0],['mean texture',-0.252004,0],['mean perimeter',-0.496523,0],['mean area',-0.608907,0],['mean smoothness',-0.170162,0],['mean compactness',0.577409,0],['mean concavity',-0.659992,0],['mean concave points',-0.98038,-1.341205]];
+$('r-tab').innerHTML=RT.map(r=>'<tr><td>'+r[0]+'</td><td class="num">'+r[1].toFixed(3)+'</td><td class="num">'+r[2].toFixed(3)+'</td></tr>').join('');
+const rB=[...document.querySelectorAll('#reg [data-c]')];
+function rDraw(){
+const lc=+$('r-c').value,C=10**lc;$('r-co').textContent=C<1?C.toFixed(2):C.toFixed(C<10?1:0);
+rB.forEach(b=>b.classList.toggle('on',+b.dataset.c===Math.round(lc*10)/10));
+let n1=0,n2=0;
+$('r-rows').innerHTML=RF.map(([n,a])=>{const w2=a*C/(C+.3),l=.5/C,w1=Math.sign(a)*Math.max(Math.abs(a)-l,0);n2+=Math.abs(w2)>1e-9;n1+=Math.abs(w1)>1e-9;
+return '<div class="row"><span class="n" title="'+n+'">'+n+'</span><span><div class="trk"><span style="width:'+(Math.abs(w2)/2.4*100)+'%"></span></div><div class="trk"><span class="r" style="width:'+(Math.abs(w1)/2.4*100)+'%"></span></div></span><span class="v">'+w2.toFixed(2)+'<br>'+(w1===0?'0':w1.toFixed(2))+'</span></div>'}).join('');
+$('r-n2').textContent=n2+' of 6';$('r-n1').textContent=n1+' of 6';
+$('r-msg').textContent=C<=.05?'Very small C: tight budget. L2 shrinks everyone; L1 has already discharged almost everyone and keeps only the most useful one (or nobody).':C<1?'Small C: strong penalty. L1 starts discharging soldiers (weight exactly 0). L2 only cuts their rations.':C<10?'Medium C. L1 already did feature selection: some weights are 0. L2 keeps all 6 with smaller weights.':'Large C: almost no penalty. The general only wants to win on train; L1 and L2 look alike and the risk of overfitting is higher.'}
+$('r-c').addEventListener('input',rDraw);
+rB.forEach(b=>b.addEventListener('click',()=>{$('r-c').value=b.dataset.c;rDraw()}));
+rDraw();
+
+/* 3. Scaling and twins */
+let sStd=false;
+function sDraw(){
+$('s-raw').classList.toggle('on',!sStd);$('s-std').classList.toggle('on',sStd);
+const d=sStd?[['mean area',1.0,1.0],['mean smoothness',1.0,1.0]]:[['mean area (µm²)',0.002,0.000004],['mean smoothness',12,144]];
+const tot=d[0][2]+d[1][2];
+$('s-rows').innerHTML=d.map(r=>'<div class="row"><span class="n">'+r[0]+'</span><div class="trk"><span class="r" style="width:'+(r[2]/tot*100)+'%"></span></div><span class="v">'+Math.round(r[2]/tot*100)+'%</span></div>').join('')+'<div class="note">Bar = share of the w² penalty each feature pays. Weight needed: '+d[0][1]+' and '+d[1][1]+'. Toy example.</div>';
+$('s-msg').textContent=sStd?'Same currency: both features pay the same tax. Regularization is fair.':'Not scaled: area is around 600 and smoothness around 0.1. To matter the same, smoothness needs a huge weight (12), so the w² penalty falls almost entirely on it. Regularization crushes it because of its units, not because it is useless.'}
+$('s-raw').addEventListener('click',()=>{sStd=false;sDraw()});$('s-std').addEventListener('click',()=>{sStd=true;sDraw()});sDraw();
+const GL1=[[1,0,0],[.5,.25,.25],[.5,.5,0],[0,0,1],[0,.75,.25]];let gM='l2',gI=0;
+function gDraw(){
+const w=gM==='l1'?GL1[gI%GL1.length]:[1/3,1/3,1/3];
+['g-l2','g-l1','g-en'].forEach(i=>$(i).classList.toggle('on',i==='g-'+gM));$('g-next').disabled=gM!=='l1';
+$('g-rows').innerHTML=w.map((v,i)=>'<div class="row"><span class="n">Twin '+(i+1)+'</span><div class="trk"><span style="width:'+v*100+'%"></span></div><span class="v">'+(v===1/3?'1/3':v)+'</span></div>').join('');
+$('g-msg').textContent=gM==='l2'?'L2: splits the medal equally. Always the same answer (unique solution).':gM==='l1'?'L1: this split is also valid. Press "Another L1 solution": there is no single answer, and it can keep one twin and discharge the rest.':'Elastic net: the solution is unique and it selects the whole group of twins, not just one.'}
+$('g-l2').addEventListener('click',()=>{gM='l2';gDraw()});$('g-l1').addEventListener('click',()=>{gM='l1';gDraw()});$('g-en').addEventListener('click',()=>{gM='en';gDraw()});$('g-next').addEventListener('click',()=>{gI++;gDraw()});gDraw();
+
+/* 4. Bootstrap */
+const BEX=[[1,1,3,3,3,4],[3,2,2,2,1,1],[0,0,0,4,4,5]];let bS=BEX,bWR=true;
+function bNew(){bS=[0,1,2].map(()=>{if(bWR)return Array.from({length:6},()=>Math.floor(Math.random()*6));const a=[0,1,2,3,4,5].sort(()=>Math.random()-.5).slice(0,4);return a.sort((x,y)=>x-y)})}
+function bDraw(){
+$('b-trees').innerHTML=bS.map((s,t)=>{const cnt=[0,0,0,0,0,0];s.forEach(v=>cnt[v]++);const out=cnt.map((c,i)=>c?null:i).filter(v=>v!==null);
+return '<div class="tr"><b>Tree '+(t+1)+'</b><div><div class="chips">'+s.map(v=>'<span class="chip'+(cnt[v]>1?' dup':'')+'">'+v+'</span>').join('')+'</div><div class="note" style="margin-top:4px">Stayed in the barracks: '+(out.length?out.join(', '):'nobody')+' · different recruits: '+cnt.filter(c=>c).length+' of 6</div></div></div>'}).join('');
+$('b-msg').textContent=bWR?'Bagging: each tree draws 6 of 6 with replacement. Same size as train, but with repeats and missing rows, so each tree sees a different battlefield. (Extra fact, not in the notes: with many rows, each tree sees about 63% of the distinct rows.)':'Pasting: without replacement there are never repeats. If you drew 6 of 6, every tree would see the same thing, so here each tree draws a subset (4 of 6).'}
+const bA=[$('b-ex'),$('b-new')];
+$('b-ex').addEventListener('click',()=>{bWR=true;$('b-wr').classList.add('on');$('b-wo').classList.remove('on');bS=BEX;bA.forEach(x=>x.classList.toggle('on',x.id==='b-ex'));bDraw()});
+$('b-new').addEventListener('click',()=>{bNew();bA.forEach(x=>x.classList.toggle('on',x.id==='b-new'));bDraw()});
+seg([$('b-wr'),$('b-wo')],b=>{bWR=b.id==='b-wr';bNew();bA.forEach(x=>x.classList.toggle('on',x.id==='b-new'));bDraw()});
+bDraw();
+
+/* 5. max_features */
+const FE=[['education',30],['marital',28],['capital.gain',22],['age',15],['occupation',12],['hours',10],['sex',5]];
+let fMode='split';
+const pick=k=>[...FE.keys()].sort(()=>Math.random()-.5).slice(0,k);
+const best=(c,ex)=>{const ok=c.filter(i=>i!==ex);const u=ok.length?ok:c;return u.reduce((a,b)=>FE[b][1]>FE[a][1]?b:a)};
+function grow(k){const tree=fMode==='tree'?pick(k):null;const c0=tree||pick(k),r=best(c0,-1);const c1=tree||pick(k),c2=tree||pick(k);return[[c0,r],[c1,best(c1,r)],[c2,best(c2,r)]]}
+function fDraw(){
+const k=+$('f-k').value;$('f-ko').textContent=k+' of 7';
+$('f-split').classList.toggle('on',fMode==='split');$('f-tree').classList.toggle('on',fMode==='tree');
+const t=grow(k),names=['Root','Left split','Right split'];
+$('f-tree3').innerHTML=t.map(([c,b],i)=>'<div class="node"><b>'+names[i]+': '+FE[b][0]+'</b><div class="chips">'+c.map(j=>'<span class="chip'+(j===b?' best':'')+'">'+FE[j][0]+' '+FE[j][1]+'</span>').join('')+'</div></div>').join('');
+let any=0,root=0;for(let i=0;i<1000;i++){const g=grow(k);root+=g[0][1]===0;any+=g.some(n=>n[1]===0)}
+$('f-any').textContent=pct(any/1000);$('f-root').textContent=pct(root/1000);
+const has=t.some(n=>n[1]===0);
+$('f-msg').textContent=(k===7?'With max_features = 7 every tree sees everything: they all pick education at the root and look alike. ':'')+(fMode==='tree'?'One draw per tree: if education was not drawn, this tree can never use it. ':'New draw at each split: education can come back further down even if it was not drawn at the root. ')+(has?'This tree did use education.':'This tree did not use education: a squad with a different plan.')}
+seg([$('f-split'),$('f-tree')],b=>{fMode=b.id==='f-split'?'split':'tree';fDraw()});
+$('f-new').addEventListener('click',fDraw);$('f-k').addEventListener('input',fDraw);fDraw();
+
+/* 6. Prediction */
+function pDraw(){
+const v=[1,2,3].map(i=>+$('p-'+i).value);v.forEach((x,i)=>$('p-'+(i+1)+'o').textContent=x.toFixed(3));
+const avg=v.reduce((a,b)=>a+b)/3,votes=v.filter(x=>x>.5).length,f=avg>.5,m=votes>=2;
+$('p-avg').textContent=avg.toFixed(3);$('p-for').textContent=f?'>50K':'<=50K';$('p-maj').textContent=m?'>50K':'<=50K';
+$('p-rows').innerHTML=v.map((x,i)=>'<div class="row"><span class="n">Tree '+(i+1)+' votes '+(x>.5?'>50K':'<=50K')+'</span><div class="trk"><span class="b" style="width:'+x*100+'%"></span></div><span class="v">'+x.toFixed(3)+'</span></div>').join('')+'<div class="row"><span class="n"><b>Average</b></span><div class="trk"><span class="r" style="width:'+avg*100+'%"></span></div><span class="v"><b>'+avg.toFixed(3)+'</b></span></div>';
+$('p-msg').textContent=f!==m?'They disagree here! Two spies lean slightly toward "<=50K" and one is very sure of ">50K". The vote would say '+(m?'>50K':'<=50K')+', but sklearn averages and says '+(f?'>50K':'<=50K')+'.':'They agree. In class: average P(<=50K) = 0.905 and P(>50K) = 0.095, the same as forest.predict_proba. Prediction: <=50K.'}
+[1,2,3].forEach(i=>$('p-'+i).addEventListener('input',()=>{$('p-ex').classList.remove('on');$('p-diff').classList.remove('on');pDraw()}));
+seg([$('p-ex'),$('p-diff')],b=>{const v=b.id==='p-ex'?[.007778,.0725,.203393]:[.45,.45,.95];v.forEach((x,i)=>$('p-'+(i+1)).value=x);pDraw()});pDraw();
+
+/* 7. Number of trees */
+const NT=[1,5,25,100,200],TR=[.919533,.961177,.976802,.978703,.978722],VA=[.807547,.836148,.845132,.848126,.847819],SD=[.005809,.003031,.002071,.002228,.00275],FT=[.032136,.030486,.057976,.127936,.216377];
+let nI=3;
+$('n-btns').innerHTML=NT.map((n,i)=>'<button data-n="'+i+'">'+n+(n===1?' tree':' trees')+'</button>').join('');
+const nB=[...document.querySelectorAll('#n-btns button')];
+const s=$('n-svg');
+const nDraw=()=>{const W=s.clientWidth,H=s.clientHeight;if(!W)return;const L=44,R=W<520?16:80,T=14,B=34,y0=.78,y1=1;
+const X=i=>L+(W-L-R)*i/4,Y=v=>T+(H-T-B)*(1-(v-y0)/(y1-y0));
+let g='';[.8,.85,.9,.95,1].forEach(v=>{g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v.toFixed(2)+'</text>'});
+NT.forEach((n,i)=>g+='<text x="'+X(i)+'" y="'+(H-10)+'" text-anchor="middle">'+n+'</text>');
+const line=(a,c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="3" points="'+a.map((v,i)=>X(i)+','+Y(v)).join(' ')+'"/>'+a.map((v,i)=>'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="'+(i===nI?7:4)+'" fill="'+c+'"/>').join('');
+g+='<line x1="'+X(nI)+'" x2="'+X(nI)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--red)" stroke-dasharray="4 4"/>';
+g+=line(TR,'var(--olive)')+line(VA,'var(--blue)');
+if(W>=520){g+='<text x="'+(X(4)+10)+'" y="'+(Y(TR[4])+4)+'">Train</text><text x="'+(X(4)+10)+'" y="'+(Y(VA[4])+4)+'">Validation</text>'}else{g+='<text x="'+(L+6)+'" y="'+(Y(.95)-6)+'" style="fill:var(--olive)">Train</text><text x="'+(L+6)+'" y="'+(Y(.85)-6)+'" style="fill:var(--blue)">Validation</text>'}
+s.innerHTML=g};
+const nRO=new ResizeObserver(nDraw);nRO.observe(s);
+function nSet(i){nI=i;nB.forEach((b,j)=>b.classList.toggle('on',j===i));
+$('n-val').textContent=VA[i].toFixed(3)+' ± '+SD[i].toFixed(3);$('n-tr').textContent=TR[i].toFixed(3);$('n-t').textContent=FT[i].toFixed(3)+' s';
+$('n-msg').textContent=['1 tree: a single squad with a random sample and random features. Validation 0.808, the worst.','5 trees: the biggest jump (+0.029). A few squads already calm a lot of the noise.','25 trees: still going up, but less (+0.009).','100 trees: 0.848. The curve is almost flat.','200 trees: validation 0.8478, no better than 100 (the difference is smaller than the variation across folds), and fit takes about 1.7 times longer. More troops, same victories.'][i];nDraw()}
+nB.forEach((b,i)=>b.addEventListener('click',()=>nSet(i)));nSet(3);
+
+/* 8. Voting */
+const VN=['Logistic','Tree','Forest','SVM RBF'],VP=[[.663458,1,.7,.820954],[.246699,1,.628333,.14587],[.636553,.5,.5015,.773364],[.616003,0,.69006,.779104]],VH=[[1,1,1,1],[0,1,1,0],[1,0,1,1],[1,0,1,1]];
+let vE=1,vSoft=true,vNoDT=false;
+const RES=[['Dummy',.758],['Tree',.817],['Forest',.848],['Voting',.85],['Voting no tree',.858],['Stacking',.857]];
+$('v-res').innerHTML=RES.map(r=>'<div class="row"><span class="n">'+r[0]+'</span><div class="trk"><span style="width:'+((r[1]-.7)/.2*100)+'%"></span></div><span class="v">'+r[1].toFixed(3)+'</span></div>').join('')+'<div class="note">Bars start at 0.70 so the differences show.</div>';
+const vB=[...document.querySelectorAll('#voting [data-e]')];
+function vDraw(){
+vB.forEach(b=>b.classList.toggle('on',+b.dataset.e===vE));$('v-hard').classList.toggle('on',!vSoft);$('v-soft').classList.toggle('on',vSoft);$('v-dt').classList.toggle('on',vNoDT);
+const use=[0,1,2,3].filter(i=>!(vNoDT&&i===1));
+$('v-gens').innerHTML=VN.map((n,i)=>{const p=VP[vE][i],h=VH[vE][i];return '<div class="gen'+(use.includes(i)?'':' out')+'"><b>'+n+'</b><div class="trk"><span class="b" style="width:'+p*100+'%"></span></div><span class="note">P(1) = '+p.toFixed(3)+'</span><br><span class="vote v'+h+'">votes '+h+'</span></div>'}).join('');
+let pred,msg;
+if(vSoft){const a=use.reduce((t,i)=>t+VP[vE][i],0)/use.length;pred=a>.5?1:0;$('v-lab').textContent='Average P(1)';$('v-out').textContent=a.toFixed(4);
+msg=(vE===1&&!vNoDT?'Soft: (0.247 + 1.0 + 0.628 + 0.146) / 4 = 0.5052, same as averaging_model.predict_proba. Class 1 wins by a hair, thanks to the tree shouting 100%.':vE===1?'Without the tree, the average drops to 0.340 and this example is lost. Still, across all of validation, removing the tree went from 0.850 to 0.858: one example is not the whole war.':'Soft averages how confident the '+use.length+' generals are.')}
+else{const v1=use.reduce((t,i)=>t+VH[vE][i],0),v0=use.length-v1;pred=v1>v0?1:0;$('v-lab').textContent='Votes 1 vs 0';$('v-out').textContent=v1+' – '+v0;
+msg=v1===v0?'A '+v1+'–'+v0+' tie! That is why soft is useful. With hard voting, sklearn breaks the tie by picking the first class (0), so it would be wrong.':'Hard: each general raises a hand and the majority wins.'+(vE===2?' Note: the tree has P = 0.5 and votes 0.':'')}
+$('v-pred').textContent=pred+(pred===1?' ✓ right':' ✗ wrong');$('v-msg').textContent=msg}
+vB.forEach(b=>b.addEventListener('click',()=>{vE=+b.dataset.e;vDraw()}));
+$('v-hard').addEventListener('click',()=>{vSoft=false;vDraw()});$('v-soft').addEventListener('click',()=>{vSoft=true;vDraw()});$('v-dt').addEventListener('click',()=>{vNoDT=!vNoDT;vDraw()});vDraw();
+
+/* 9. Stacking */
+const KC=[3.952292,.059212,2.275413,.004291],KB=-3.18604498,KN=['Logistic','Tree','Forest','SVM RBF'];
+const kB=[...document.querySelectorAll('#stacking [data-s]')];
+function kLoad(e){kB.forEach(b=>b.classList.toggle('on',+b.dataset.s===e));VP[e].forEach((p,i)=>$('k-'+i).value=p);kDraw()}
+function kDraw(){
+const p=[0,1,2,3].map(i=>+$('k-'+i).value);p.forEach((x,i)=>$('k-'+i+'o').textContent=x.toFixed(3));
+const c=p.map((x,i)=>x*KC[i]),z=KB+c.reduce((a,b)=>a+b),pr=1/(1+Math.exp(-z));
+$('k-rows').innerHTML=c.map((v,i)=>'<div class="row"><span class="n">'+KN[i]+' × '+KC[i].toFixed(KC[i]<.1?3:2)+'</span><div class="trk"><span style="width:'+(v/3.96*100)+'%"></span></div><span class="v">'+v.toFixed(3)+'</span></div>').join('')+'<div class="row"><span class="n">Intercept</span><div class="trk"><span class="r" style="width:'+(3.186/3.96*100)+'%"></span></div><span class="v">−3.186</span></div>';
+$('k-z').textContent=z.toFixed(3);$('k-p').textContent=pr.toFixed(3);$('k-d').textContent=pr>.5?'>50K (1)':'<=50K (0)';
+const top=c.indexOf(Math.max(...c));
+$('k-msg').textContent='The commander listens mostly to '+KN[top]+'. Move the SVM slider from 0 to 1: almost nothing changes, because its coefficient is 0.004. Move Logistic and everything changes. P = 1 / (1 + e^(−z)).'}
+kB.forEach(b=>b.addEventListener('click',()=>kLoad(+b.dataset.s)));
+[0,1,2,3].forEach(i=>$('k-'+i).addEventListener('input',()=>{kB.forEach(b=>b.classList.remove('on'));kDraw()}));kLoad(1);
+
+/* 10. Quiz */
+const QZ=[
+['Exercise 6.1: select the most accurate option',['Every tree in a random forest uses a different bootstrap sample of the training set.','To train a tree in a random forest, we first randomly select a subset of features. The tree is then restricted to only using those features.','The n_estimators hyperparameter of random forests should be tuned to get a better performance on the validation or test data.','In random forests we build trees in a sequential fashion, where the current tree is dependent upon the previous tree.','Let classifiers A, B, and C have training errors of 10%, 20%, and 30%. Then, the best possible training error from averaging A, B and C is 10%.'],0,'The answer is A. B is wrong: features are drawn at every split, not once per tree. C: more trees rarely hurt; the curve just flattens, and you never tune on test data. D: that is boosting; in a forest the trees are independent. E: if the models make different mistakes, the average can have less than 10% error.'],
+['Exercise 6.2a: can averaging (voting) beat the best single model?',['Yes, if the models make different mistakes.','No, the average can never beat the best model.'],0,'Yes. If the errors are not perfectly correlated, averaging reduces variance and can get closer to the truth than any single model. It is the war council from the top of the page.'],
+['Exercise 6.2b: is random forest an averaging model?',['Yes: it averages decision trees.','No: it is one very large tree.'],0,'Yes. It is an averaging model whose base estimators are decision trees.'],
+['If you draw features once per tree (not per split), what happens to a tree that never gets an important feature?',['It cannot use it in any node of that tree.','It gets it further down the tree.'],0,'With one draw per tree, the excluded feature does not exist for that whole tree. With a new draw at every split, it can show up further down: randomness without losing information for good.']];
+$('quiz').innerHTML=QZ.map((q,i)=>'<div class="q" id="q'+i+'"><b>'+q[0]+'</b><div class="opts">'+q[1].map((o,j)=>'<button data-q="'+i+'" data-o="'+j+'">'+String.fromCharCode(65+j)+'. '+o+'</button>').join('')+'</div><div class="exp">'+q[3]+'</div></div>').join('');
+document.querySelectorAll('#quiz [data-q]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.q,q=$('q'+i);q.querySelectorAll('button').forEach(x=>x.classList.remove('good','bad'));b.classList.add(+b.dataset.o===QZ[i][2]?'good':'bad');q.querySelectorAll('button')[QZ[i][2]].classList.add('good');q.classList.add('done')}));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 2 Regression metrics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<div class="lnav" id="lnav" data-l="2" role="navigation" aria-label="Lectures"></div>
+<h1>Lecture 2: Regression metrics<br>how far did the shell land?</h1>
+<p>Predicting a house price is like firing artillery at a target: a shell rarely hits the exact spot, so we measure <b>how far off</b> it lands. Each metric measures "off" in a different way. Data: Kaggle House Prices, ridge regression, 313 columns after preprocessing.</p>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#calc">Metric calculator</a><a href="#which">Which metric?</a><a href="#alpha">Ridge and alpha</a><a href="#cv">Scorers in CV</a><a href="#target">Log target</a><a href="#practice">Practice</a>
+</div></nav>
+
+<section class="band" id="calc"><div class="wrap two">
+<div>
+<h2>Five ways to measure a miss</h2>
+<p>Error for house i: <code>ŷᵢ − yᵢ</code> (positive = overprediction).</p>
+<ul class="mix">
+<li><b>MAE</b> = mean |y − ŷ|. In dollars. Every dollar of error counts the same.</li>
+<li><b>MSE</b> = mean (y − ŷ)². In <b>squared dollars</b> (6.4e8 is not a dollar amount). Dollars → cents multiplies MSE by 10,000.</li>
+<li><b>RMSE</b> = √MSE. Back in dollars, but big misses weigh more. RMSE ≥ MAE always; a big gap means a few large errors.</li>
+<li><b>R²</b> = 1 − Σ(y − ŷ)² / Σ(y − ȳ)². Compares with "always predict the mean of the evaluation set". 1 perfect, 0 same as the mean, &lt; 0 worse. R² = 0.8 means your squared error is 20% of the mean's, not "80% correct".</li>
+<li><b>MAPE</b> = mean |y − ŷ| / |y|. A proportion (×100 for %). The same dollar miss counts more on a cheap house.</li>
+</ul>
+<div class="war"><b>In war</b>MAE: average distance from the target. RMSE: same, but a shell that lands on your own trenches is punished much more than many small misses. R²: are you better than a gunner who always fires at the middle of the map? MAPE: 10 m off on a target 100 m away is bad; 10 m off at 1 km is fine.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button data-c="0" class="on">Quiz case (P1.8)</button><button data-c="1">Predict the mean</button><button data-c="2">One huge miss</button><button data-c="3">Perfect</button>
+<span class="lab">Move each prediction (in $1,000s). True prices: 420, 400, 320, 160.</span>
+<div class="rng"><label for="c-0">House 1 ŷ</label><input id="c-0" type="range" min="100" max="700" step="5"><output id="c-0o"></output></div>
+<div class="rng"><label for="c-1">House 2 ŷ</label><input id="c-1" type="range" min="100" max="700" step="5"><output id="c-1o"></output></div>
+<div class="rng"><label for="c-2">House 3 ŷ</label><input id="c-2" type="range" min="100" max="700" step="5"><output id="c-2o"></output></div>
+<div class="rng"><label for="c-3">House 4 ŷ</label><input id="c-3" type="range" min="100" max="700" step="5"><output id="c-3o"></output></div></div>
+<div class="big"><div><small>MAE</small><b id="c-mae"></b></div><div><small>RMSE</small><b id="c-rmse"></b></div><div><small>R²</small><b id="c-r2"></b></div><div><small>MAPE</small><b id="c-mape"></b></div></div>
+<div class="rows" id="c-rows"></div>
+<div class="formula" id="c-f"></div>
+<div class="msg" id="c-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="which"><div class="wrap two">
+<div>
+<h2>Which metric? Start with the cost of a miss</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Question</th><th>Metric</th><th>Watch out for</th></tr></thead><tbody>
+<tr><td>Average miss in dollars, each dollar equal</td><td>MAE</td><td>Hides a few big misses</td></tr>
+<tr><td>Big misses matter more, in dollars</td><td>RMSE</td><td>Outliers dominate; check if they are valid</td></tr>
+<tr><td>Squared-error criterion</td><td>MSE</td><td>Squared units, hard to explain</td></tr>
+<tr><td>Better than predicting the mean?</td><td>R²</td><td>Not in dollars; depends on how much y varies</td></tr>
+<tr><td>Error relative to each true value</td><td>MAPE</td><td>Breaks near y = 0; needs a real zero (not °C)</td></tr>
+<tr><td>Late is worse than early</td><td>None of these</td><td>All are symmetric: build a cost-based criterion</td></tr>
+</tbody></table></div>
+<p>MAE 20k does <b>not</b> mean every prediction is within 20k: it is an average, not a bound. MSE and RMSE rank models the same on one fixed set (√ keeps the order). But the mean of fold RMSEs is not √(mean fold MSE).</p>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Operation 1: same total miss, different spread (errors on 3 houses)</span><button id="ab-a" class="on">Model A: 0, 0, 30k</button><button id="ab-b">Model B: 10k, 10k, 10k</button></div>
+<div class="big"><div><small>MAE</small><b id="ab-mae"></b></div><div><small>RMSE</small><b id="ab-rmse"></b></div></div>
+<div class="msg" id="ab-msg"></div>
+<div class="ctrl" style="margin-top:16px"><span class="lab">Operation 2: the same $30k miss on houses of different price</span>
+<div class="rng"><label for="mp-e">Miss ($)</label><input id="mp-e" type="range" min="1000" max="60000" step="1000" value="30000"><output id="mp-eo"></output></div>
+<div class="rng"><label for="mp-p">House price ($)</label><input id="mp-p" type="range" min="40000" max="800000" step="10000" value="60000"><output id="mp-po"></output></div></div>
+<div class="big"><div><small>Contribution to MAE</small><b id="mp-mae"></b></div><div><small>Contribution to MAPE</small><b id="mp-mape"></b></div></div>
+<div class="msg" id="mp-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="alpha"><div class="wrap two">
+<div>
+<h2>Ridge and alpha: discipline for the gunners</h2>
+<p><code>Ridge</code> is linear regression with an L2 penalty. <b>Larger alpha</b> = stronger penalty = smaller coefficients = simpler model (risk: underfit). <b>Smaller alpha</b> = fits train closely (risk: overfit). This is the <b>opposite</b> of <code>C</code> in logistic regression.</p>
+<p>Search with the whole pipeline so preprocessing is refit in each fold: <code>GridSearchCV(pipe, {"ridge__alpha": 10.0 ** np.arange(-5, 5)}, cv=10)</code>. R² picked <b>alpha = 10</b> (validation R² 0.805). MAPE picked <b>alpha = 100</b>. Different metrics can pick different models: choose the metric first.</p>
+<div class="war"><b>In war</b>alpha is how strict the sergeant is. A lax sergeant (alpha 0.00001) lets each gunner memorize the practice range perfectly, and they miss on a new field. A brutal one (alpha 10,000) forbids any adjustment, and they all fire at the same safe spot. The best sergeant is in between, and you find him with validation, never with the test.</div>
+<div class="scroll"><table><thead><tr><th>Coefficient</th><th class="num">alpha 0.01</th><th class="num">alpha 10</th><th class="num">alpha 1000</th></tr></thead><tbody>
+<tr><td>OverallQual</td><td class="num">10,291</td><td class="num">13,450</td><td class="num">9,137</td></tr>
+<tr><td>GrLivArea</td><td class="num">15,589</td><td class="num">14,462</td><td class="num">7,549</td></tr>
+<tr><td>KitchenQual</td><td class="num">3,744</td><td class="num">4,167</td><td class="num">5,567</td></tr>
+<tr><td>Neighborhood_Edwards</td><td class="num">−16,983</td><td class="num">−15,072</td><td class="num">−1,118</td></tr>
+</tbody></table></div>
+<p class="note">The vector shrinks overall, but one coefficient can grow (KitchenQual) when features are correlated. OverallQual is standardized: its coefficient is per standard deviation, not per rating point. These are associations, not causes.</p>
+</div>
+<div class="sim">
+<div class="ctrl" id="al-btns"></div>
+<div class="big"><div><small>Validation R²</small><b id="al-r2"></b></div><div><small>Validation MAE</small><b id="al-mae"></b></div><div><small>Validation RMSE</small><b id="al-rmse"></b></div><div><small>Validation MAPE</small><b id="al-mape"></b></div></div>
+<div class="note">Bars: validation MAPE for each alpha (lower is better). Red = currently selected.</div>
+<div class="bars" id="al-bars"></div>
+<div class="chips" id="al-x" style="justify-content:space-between;margin-bottom:10px"></div>
+<div class="msg" id="al-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="cv"><div class="wrap two">
+<div>
+<h2>Scorers in cross-validation: why the minus sign</h2>
+<p>Metric functions return errors (smaller is better). sklearn <b>scorers</b> always use "higher is better", so error scorers are <b>negated</b>: MAE 20,000 becomes −20,000, which beats −30,000. Flip the sign back to report.</p>
+<pre>scoring = {"MAE": "neg_mean_absolute_error",
+           "RMSE": "neg_root_mean_squared_error",
+           "R2": "r2",
+           "MAPE": "neg_mean_absolute_percentage_error"}
+search = GridSearchCV(pipe, grid, cv=10, scoring=scoring, refit="MAPE")
+-search.best_score_                      # 0.107 (10.7%)
+-search.cv_results_["mean_test_MAE"]     # keys: mean_test_&lt;name&gt;
+make_scorer(my_mape, greater_is_better=False)   # negates it</pre>
+<p><code>refit="MAPE"</code> only chooses the winner. Ridge still <b>fits</b> by squared error + penalty.</p>
+<div class="war"><b>In war</b>The scoreboard always ranks "highest wins". So instead of writing "missed by 20 m", the clerk writes "−20". Nobody changed how the gunners train; only the scoreboard changed.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Ridge default, 10-fold CV, class numbers</span><button data-k="0" class="on">Raw scorer output</button><button data-k="1">Reported (sign flipped)</button></div>
+<div class="scroll"><table><thead><tr><th></th><th class="num">MAE</th><th class="num">RMSE</th><th class="num">R²</th><th class="num">MAPE</th></tr></thead><tbody id="cv-tab"></tbody></table></div>
+<div class="msg" id="cv-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="target"><div class="wrap two">
+<div>
+<h2>Transforming the target: change the map scale</h2>
+<p>Prices are skewed: a few very expensive houses. <code>TransformedTargetRegressor</code> fits on <code>log1p(y)</code> and turns predictions back with <code>expm1</code> automatically.</p>
+<pre>ttr = TransformedTargetRegressor(Ridge(alpha=10),
+          func=np.log1p, inverse_func=np.expm1)
+make_pipeline(preprocessor, ttr).fit(X_train, y_train)</pre>
+<p>Why not in the <code>ColumnTransformer</code>? It only transforms X and cannot undo a change on predictions. Ridge still minimizes squared error, now on the log scale: big dollar differences dominate less, but it does <b>not</b> minimize MAPE.</p>
+<p>Test MAPE 7.6% vs 9.3%, but choosing between them on the test set would turn test into validation. Compare with CV on train.</p>
+<div class="war"><b>In war</b>On a normal map, the far targets look huge and dominate planning. A log-scale map shrinks long distances, so every target gets fair attention. When you fire, you convert back to real meters.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="lg-prev">← Previous</button><button id="lg-next">Next →</button><button id="lg-reset">Reset</button><span class="pos" id="lg-pos"></span>
+<div class="rng"><label for="lg-p">House price ($)</label><input id="lg-p" type="range" min="40000" max="750000" step="5000" value="160000"><output id="lg-po"></output></div></div>
+<div class="state"><div><small>Stage</small><b id="lg-st"></b></div><div><small>Value</small><b id="lg-v"></b></div></div>
+<div class="msg" id="lg-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="practice"><div class="wrap two">
+<div>
+<h2>Practice</h2>
+<h3>Common mix-ups</h3>
+<ul class="mix">
+<li><b>R² vs the dummy.</b> R² compares with the mean of the set you evaluate on. <code>DummyRegressor</code> predicts the <b>train</b> mean, so in CV it can score slightly below 0 (−0.011 in class).</li>
+<li><b><code>r2_score(y_true, y_pred)</code></b>: order matters; swapping changes the reference mean.</li>
+<li><b>alpha vs C:</b> alpha up = more penalty; C up = less penalty.</li>
+<li><b>MAPE near zero</b> explodes; not for zero sales or °C.</li>
+<li><b>One bad fold</b> (R² 0.79 ± 0.18): one house predicted $827k sold for $160k and gave 80% of that fold's squared error. Inspect it before deleting it.</li>
+<li><b>Training metrics</b> (MAE $15,592) do not estimate performance on new houses.</li>
+</ul>
+</div>
+<div id="quiz"></div>
+</div></section>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+/* 1. Calculator */
+const Y=[420,400,320,160],YM=(420+400+320+160)/4;
+const CP=[[450,480,270,240],[YM,YM,YM,YM],[420,400,320,600],[420,400,320,160]];
+const cB=[...document.querySelectorAll('#calc [data-c]')];
+function cSet(i){cB.forEach((b,j)=>b.classList.toggle('on',i===j));CP[i].forEach((v,j)=>$('c-'+j).value=v);cDraw()}
+function cDraw(){const P=[0,1,2,3].map(j=>+$('c-'+j).value);P.forEach((v,j)=>$('c-'+j+'o').textContent=v);
+const e=P.map((p,j)=>p-Y[j]),ae=e.map(Math.abs),mae=ae.reduce((a,b)=>a+b)/4,mse=e.reduce((a,b)=>a+b*b,0)/4,rmse=Math.sqrt(mse),sst=Y.reduce((a,b)=>a+(b-YM)**2,0),sse=e.reduce((a,b)=>a+b*b,0),r2=1-sse/sst,mape=ae.reduce((a,b,j)=>a+b/Y[j],0)/4;
+$('c-mae').textContent=mae.toFixed(1)+'k';$('c-rmse').textContent=rmse.toFixed(2)+'k';$('c-r2').textContent=r2.toFixed(3);$('c-mape').textContent=pct(mape,2);
+const mx=Math.max(...ae,1);
+$('c-rows').innerHTML=e.map((v,j)=>'<div class="row"><span class="n">House '+(j+1)+(v>0?' over':v<0?' under':' exact')+'</span><div class="trk"><span class="'+(v>0?'r':'b')+'" style="width:'+(Math.abs(v)/mx*100)+'%"></span></div><span class="v">'+(v>0?'+':'')+v+'k</span></div>').join('');
+$('c-f').textContent='R² = 1 − SSE / SST = 1 − '+sse.toLocaleString()+' / '+sst.toLocaleString()+' = '+r2.toFixed(3)+'   (ȳ = '+YM+')';
+let m='RMSE / MAE = '+(mae?(rmse/mae).toFixed(2):'—')+'. ';
+if(sse===0)m+='Every shell hit the target: all errors 0, R² = 1.';
+else if(Math.abs(r2)<1e-9)m+='Predicting the mean (325k) for every house gives R² = 0: no better than the lazy gunner.';
+else if(r2<0)m+='R² is negative: worse than always predicting the mean.';
+else m+=(rmse/mae>1.3?'RMSE is much bigger than MAE: a few big misses dominate.':'RMSE close to MAE: misses are of similar size.')+' Overpredicted: '+e.map((v,j)=>v>0?'H'+(j+1):null).filter(Boolean).join(', ')+'. House 4 is cheap, so its miss weighs most in MAPE.';
+$('c-msg').textContent=m}
+[0,1,2,3].forEach(j=>$('c-'+j).addEventListener('input',()=>{cB.forEach(b=>b.classList.remove('on'));cDraw()}));
+cB.forEach((b,i)=>b.addEventListener('click',()=>cSet(i)));cSet(0);
+
+/* 2. A vs B, MAPE */
+function abSet(a){const e=a?[0,0,30000]:[10000,10000,10000];const mae=e.reduce((x,y)=>x+y)/3,rmse=Math.sqrt(e.reduce((x,y)=>x+y*y,0)/3);$('ab-mae').textContent='$'+Math.round(mae).toLocaleString();$('ab-rmse').textContent='$'+Math.round(rmse).toLocaleString();
+$('ab-msg').textContent=a?'Model A: two perfect hits and one 30k miss. MAE says $10,000, same as B. RMSE says $17,321: the one big miss is punished.':'Model B: three 10k misses. MAE $10,000, RMSE $10,000. RMSE prefers B because its errors are spread evenly. Which is better depends on the cost of a big miss.'}
+seg([$('ab-a'),$('ab-b')],b=>abSet(b.id==='ab-a'));abSet(true);
+function mpDraw(){const e=+$('mp-e').value,p=+$('mp-p').value;$('mp-eo').textContent='$'+(e/1000)+'k';$('mp-po').textContent='$'+(p/1000)+'k';$('mp-mae').textContent='$'+e.toLocaleString();$('mp-mape').textContent=pct(e/p);
+$('mp-msg').textContent='MAE counts $'+e.toLocaleString()+' no matter the house. MAPE counts '+pct(e/p)+' of the price: '+(e/p>.3?'huge on a cheap house.':e/p<.08?'small on an expensive house.':'moderate.')+' Use MAPE when relative accuracy matters across cheap and expensive houses.'}
+['mp-e','mp-p'].forEach(i=>$(i).addEventListener('input',mpDraw));mpDraw();
+
+/* 3. Alpha table */
+const AL=[[1e-5,22363,53130,.278,.1348],[1e-4,22211,51926,.332,.1340],[1e-3,21322,44915,.583,.1291],[.01,20220,36984,.745,.1231],[.1,19759,35418,.767,.1202],[1,19550,33938,.791,.1181],[10,18660,32858,.805,.1123],[100,18310,33097,.802,.1073],[1000,20055,35454,.786,.1133],[1e4,31988,49669,.600,.1923]];
+let aI=6;const fmtA=a=>a>=1?a.toLocaleString():a.toExponential(0).replace('e-','e−');
+$('al-btns').innerHTML=AL.map((r,i)=>'<button data-i="'+i+'">α '+fmtA(r[0])+'</button>').join('');
+const aB=[...document.querySelectorAll('#al-btns button')];
+function aDraw(){aB.forEach((b,i)=>b.classList.toggle('on',i===aI));const r=AL[aI];
+$('al-r2').textContent=r[3].toFixed(3);$('al-mae').textContent='$'+r[1].toLocaleString();$('al-rmse').textContent='$'+r[2].toLocaleString();$('al-mape').textContent=pct(r[4]);
+$('al-bars').innerHTML=AL.map((x,i)=>'<i class="'+(i===aI?'neg':'')+'" style="height:'+(x[4]/.2*100)+'%" title="α '+fmtA(x[0])+': '+pct(x[4])+'"></i>').join('');
+$('al-x').innerHTML=AL.map(x=>'<span class="note">'+fmtA(x[0])+'</span>').join('');
+const best={r2:6,mape:7,mae:7,rmse:6};let w=[];if(aI===6)w.push('R² and RMSE');if(aI===7)w.push('MAPE and MAE');
+$('al-msg').textContent=(aI<4?'Lax sergeant: tiny penalty, the model memorizes train and validation suffers (R² '+r[3].toFixed(3)+').':aI>8?'Brutal sergeant: coefficients crushed, underfitting (R² '+r[3].toFixed(3)+').':'Near the sweet spot.')+(w.length?' This alpha is the winner by '+w.join(' and ')+'.':' Not the winner for any metric.')}
+aB.forEach((b,i)=>b.addEventListener('click',()=>{aI=i;aDraw()}));aDraw();
+
+/* 4. CV signs */
+const CVR=[['mean',-19550,-33938,.7909,-.1181],['std',1916,12064,.1854,.0115]];
+function cvDraw(k){$('cv-tab').innerHTML=CVR.map(r=>'<tr><td>'+r[0]+'</td>'+r.slice(1).map((v,j)=>{let x=k&&r[0]==='mean'&&j!==2?-v:v;return '<td class="num">'+(j===2||j===3?x.toFixed(3):Math.round(x).toLocaleString())+'</td>'}).join('')+'</tr>').join('');
+$('cv-msg').textContent=k?'Reported: MAE $19,550 and RMSE $33,938 are dollars, MAPE 11.8% is a proportion, R² 0.791 has no unit. Do not compare these numbers with each other.':'Raw scorer output: errors come out negative so that higher is always better. R² is already higher-is-better, so it is not negated.'}
+seg([...document.querySelectorAll('#cv [data-k]')],b=>cvDraw(+b.dataset.k));cvDraw(0);
+
+/* 5. Log target stepper */
+let lI=0;const LS=['Original target','fit: func = log1p','Ridge learns on log scale','predict: inverse_func = expm1','Back in dollars'];
+function lDraw(){const p=+$('lg-p').value;$('lg-po').textContent='$'+p.toLocaleString();const l=Math.log1p(p);
+const pred=Math.exp(l+0.05)-1;
+const V=['$'+p.toLocaleString(),'log1p('+p.toLocaleString()+') = '+l.toFixed(3),'ŷ on log scale = '+(l+0.05).toFixed(3),'expm1('+(l+0.05).toFixed(3)+')','$'+Math.round(pred).toLocaleString()];
+const M=['Prices are skewed: a $750k house is 19 times a $40k house. Squared error on dollars lets expensive houses dominate.','The transformer applies log1p to y before fitting. $40k → 10.6 and $750k → 13.5: the gap shrinks a lot.','Ridge minimizes squared error + penalty on the log scale. A miss of 0.05 in log ≈ 5% of the price, whatever the price.','When you call predict, the wrapper applies expm1 to undo the log. You never do it by hand.','Here a log-scale miss of +0.05 becomes about +5.1% in dollars. Evaluate on the original dollar scale (and with CV, not test).'];
+$('lg-st').textContent=LS[lI];$('lg-v').textContent=V[lI];$('lg-msg').textContent=M[lI];$('lg-pos').textContent='Step '+(lI+1)+' of '+LS.length}
+$('lg-next').addEventListener('click',()=>{lI=Math.min(4,lI+1);lDraw()});$('lg-prev').addEventListener('click',()=>{lI=Math.max(0,lI-1);lDraw()});$('lg-reset').addEventListener('click',()=>{lI=0;lDraw()});$('lg-p').addEventListener('input',lDraw);lDraw();
+
+/* 6. Quiz */
+quiz('quiz',[
+['Exercise 2.1: a smaller alpha raises the training score but lowers mean validation. A classmate wants it. You...',['Agree: it fits the prices better','Prefer the larger alpha; settle it with CV, not by checking the test set','Check both on the test set and keep the best','Use alpha = 0 to remove bias'],1,'We care about new houses. Lower validation means the extra flexibility hurts generalization. Choosing on test would make its score optimistic and no longer an independent final check.'],
+['Exercise 2.2a: each dollar of absolute error should count equally, whatever the house. A colleague suggests MAPE.',['Agree, MAPE is unitless','Use MAE','Use R²','Use MSE'],1,'MAE weighs every dollar equally. MAPE gives the same dollar error more weight on cheap houses, which is the opposite of the goal. Also inspect the error distribution: MAE hides a few big misses.'],
+['Exercise 2.2b: delivery times; big timing errors should weigh much more. Late is worse than early.',['MAE fully captures it','RMSE, and it fully captures lateness','RMSE for big errors, but no symmetric metric captures late vs early','MAPE'],2,'RMSE emphasizes large errors and stays in minutes. But it treats 10 min early and 10 min late the same, so the asymmetric cost needs a separate criterion.'],
+['A scorer reports −20,000 for model A and −30,000 for model B (neg_mean_absolute_error). Which is better?',['A','B','Neither; scorers are positive'],0,'Higher is better for scorers. −20,000 > −30,000, so A has the smaller MAE ($20,000).'],
+['R² = 0.8 on a validation set means...',['80% of predictions are correct','The squared error is 20% of predicting the mean','Predictions are within 20%','MAE is 0.2'],1,'R² = 1 − SSE/SST. 0.8 means SSE is 20% of the squared error of always predicting the evaluation mean.'],
+['Does refit="MAPE" make Ridge minimize MAPE when fitting?',['Yes','No: it only picks which fitted candidate wins'],1,'The fitting objective stays squared error + L2. The scoring metric only ranks the candidates. Same for a log target: it changes the scale, not the loss type.']]);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 3 Feature engineering</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<div class="lnav" id="lnav" data-l="3" role="navigation" aria-label="Lectures"></div>
+<h1>Lecture 3: Feature engineering<br>better intel, same soldiers</h1>
+<p>A linear model can only add up weighted columns. If the pattern is curved, crossed or hidden in word order, the model cannot build it alone. Feature engineering hands it better intel: squares, products, ratios, sectors and word pairs. The question all lecture: <b>are we giving the model the information it needs, in a form it can use?</b></p>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#prep">Data first</a><a href="#poly">Polynomial features</a><a href="#xor">Interactions</a><a href="#cats">Category crosses</a><a href="#bins">Ratios and binning</a><a href="#ngrams">n-grams</a><a href="#practice">Practice</a>
+</div></nav>
+
+<section class="band" id="prep"><div class="wrap two">
+<div>
+<h2>Data first: garbage in, garbage out</h2>
+<p>Before any model, the data. Preparation takes about 30–40% of a project and has three steps:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Step</th><th>Goal</th><th>Examples</th></tr></thead><tbody>
+<tr><td><b>1. Cleaning</b></td><td>Fix errors</td><td>Out-of-bounds values, typos ("Vancuver"), many codes for missing (NA, NONE, NULL), duplicates, numbers stored as text, untidy columns</td></tr>
+<tr><td><b>2. Preprocessing</b></td><td>Make features usable</td><td>Scaling, one-hot / ordinal encoding, imputing, tokenizing text</td></tr>
+<tr><td><b>3. Engineering</b></td><td>Make features informative</td><td>Day of week from a date, ratios, interactions, n-grams</td></tr>
+</tbody></table></div>
+<p>Some problems cannot be cleaned: many missing values, too few rows, a biased sample, non-independent rows, proxy measurements, fabricated data. Those need <b>new data</b>.</p>
+<div class="war"><b>In war</b>Cleaning = repairing broken rifles and fixing mislabeled crates. Preprocessing = making every unit use the same ammo and the same map units. Engineering = turning raw reports into useful intel, like "troops per km of front" instead of "total troops".</div>
+</div>
+<div class="sim">
+<div class="ctrl"><span class="lab">Which step is it? Tap a task.</span><span id="pr-btns" style="display:contents"></span></div>
+<div class="state"><div><small>Step</small><b id="pr-step">—</b></div><div><small>Why</small><span id="pr-why">Pick a task above.</span></div></div>
+<div class="msg" id="pr-msg">Rooms per household: a linear model cannot divide two columns by itself. It can only add weighted columns, so we must build the ratio for it.</div>
+</div>
+</div></section>
+
+<section class="band" id="poly"><div class="wrap two">
+<div>
+<h2>Polynomial features: aiming a curved shot</h2>
+<p>On <code>y = x² + noise</code>, plain linear regression gets R² ≈ 0.0004 (same as the dummy). Add a column <code>x²</code> and the model is still linear <b>in its inputs</b>, but now fits the curve: R² 0.90, coefficients −0.034 for x and 0.973 for x² (true value 1).</p>
+<pre>PolynomialFeatures(degree=2, include_bias=False)
+# [a]    -> [a, a²]          (include_bias=True adds a column of 1s)
+# [a, b] -> [a, b, a², ab, b²]</pre>
+<p>Higher degree = more flexible, more overfitting. Degree 20 chases every training point. Tune <code>degree</code> with cross-validation like any hyperparameter. The same trick works for classification: 1-D classes inside/outside a band go from accuracy 0.55 to 1.0 after adding x².</p>
+<div class="war"><b>In war</b>A shell flies in a curve. A gunner who can only aim along a straight line will miss. Give him a range table that includes the square of the distance and the same simple rule now hits. Give him a table with 20 powers and he memorizes the practice range, then misses on the real field.</div>
+</div>
+<div class="sim">
+<div class="ctrl" id="po-btns"><button id="po-new">New noise</button></div>
+<div class="big"><div><small>Train R²</small><b id="po-tr"></b></div><div><small>Validation R²</small><b id="po-va"></b></div><div><small>Feature columns</small><b id="po-k"></b></div></div>
+<div class="fig" style="height:300px"><svg id="po-svg" role="img" aria-label="Polynomial fit to curved data"></svg></div>
+<div class="note">Toy data: 50 training points (green), 30 validation points (blue), true curve y = x².</div>
+<div class="msg" id="po-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="xor"><div class="wrap two">
+<div>
+<h2>Interactions: the two-flare code (XOR)</h2>
+<p>Target = 1 when the signs of x₁ and x₂ <b>differ</b>. No straight line separates the classes in the original plane. The product <code>x₁·x₂</code> is negative exactly when the signs differ, so a line at 0 separates them in the new space.</p>
+<pre>PolynomialFeatures(degree=2, interaction_only=True, include_bias=False)
+# [x1, x2] -> [x1, x2, x1 x2]   (no squares)</pre>
+<p>Class result (400 points, 5-fold CV): logistic regression 0.515 → 0.972 with the interaction. The product is not a new measurement: it is computed from x₁ and x₂. It changes what a linear model <b>can express</b>. Trees can already split XOR, so they need it less. Scaling goes after the feature is created.</p>
+<div class="war"><b>In war</b>The signal code: attack only if <b>exactly one</b> of two flares is lit. A sentry who adds up "flare 1 lit" and "flare 2 lit" can never decode it. A sentry who multiplies them (+1 or −1 each) gets a single number that says "attack" when it is negative.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="x-off" class="on">Original features</button><button id="x-on">Add x₁·x₂</button><button id="x-many">400 random points</button><button id="x-four" class="on">4 table points</button></div>
+<div class="grid2"><div class="fig" style="height:230px"><svg id="x-s1" role="img" aria-label="Original plane"></svg></div><div class="fig" style="height:230px"><svg id="x-s2" role="img" aria-label="Transformed plane"></svg></div></div>
+<div class="big"><div><small>Best straight-line accuracy here</small><b id="x-acc"></b></div><div><small>Class CV accuracy</small><b id="x-cv"></b></div></div>
+<div class="msg" id="x-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="cats"><div class="wrap two">
+<div>
+<h2>Crossing categories: location × time</h2>
+<p>Parking near UBC campus or Rogers Arena, at 9 a.m. or 7 p.m. An additive model gives "7 p.m." the same effect at both places. But evenings are quiet on campus and packed near the arena on game nights.</p>
+<p>Multiplying one-hot indicators (or one-hot encoding a combined category like "Arena_7pm") gives the combination its own effect. Every cross needs enough rows of that combination, and crossing everything explodes the column count.</p>
+<div class="war"><b>In war</b>"The bridge is dangerous" and "night is dangerous" are two general rules. The truth is "the bridge at night" is a death trap and the bridge by day is fine. Only a rule about the combination captures it.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button id="ct-add" class="on">Additive model</button><button id="ct-int">With interaction</button></div>
+<div class="scroll"><table><thead><tr><th>Toy: % spots free</th><th class="num">True</th><th class="num">Predicted</th><th class="num">Error</th></tr></thead><tbody id="ct-tab"></tbody></table></div>
+<div class="msg" id="ct-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="bins"><div class="wrap two">
+<div>
+<h2>Ratios and binning on California housing</h2>
+<p><b>Ratio</b>: <code>rooms_per_household = total_rooms / households</code> (zero → NaN, imputed in the pipeline). It is a fixed row calculation, safe for train and test. It sounded smart, but validation R² went from 0.312 (raw counts) to 0.301. A plausible feature is a hypothesis, not a win.</p>
+<p><b>Binning</b> (<code>KBinsDiscretizer(n_bins=20, strategy="quantile", encode="onehot-dense")</code>) gives each interval its own coefficient: flat inside a bin, a jump at the edge. Edges are learned from data, so it goes inside the pipeline.</p>
+<div class="scroll"><table><thead><tr><th>Representation (Ridge α=1)</th><th class="num">Validation R²</th></tr></thead><tbody>
+<tr><td>Raw counts + lat/lon</td><td class="num">0.312</td></tr><tr><td>Ratio, continuous</td><td class="num">0.301</td></tr><tr><td>Binned lat/lon + ratio</td><td class="num">0.448</td></tr><tr><td>All three binned</td><td class="num">0.572</td></tr></tbody></table></div>
+<p class="note">Separate lat and lon bins are still additive: a latitude band has the same effect at every longitude. More bins = finer, but fewer rows per bin; n_bins is a hyperparameter.</p>
+<div class="war"><b>In war</b>A continuous rule says "each km north changes the danger by the same amount". Binning divides the front into sectors, and each sector commander writes his own orders. Inside a sector every position gets the same orders; cross a sector line and the orders can change suddenly.</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button data-b="3.80">3.80</button><button data-b="4.03" class="on">4.03</button><button data-b="4.05">4.05</button><button data-b="3.42">3.42</button><button data-b="3.44">3.44</button>
+<div class="rng"><label for="b-v">Rooms per household</label><input id="b-v" type="range" min="0.85" max="4.43" step="0.01" value="4.03"><output id="b-vo"></output></div></div>
+<div class="note">First 5 of the 20 learned bins from class, with their ridge coefficients (dollars).</div>
+<div class="rows" id="b-rows"></div>
+<div class="big"><div><small>Bin</small><b id="b-bin"></b></div><div><small>Contribution</small><b id="b-coef"></b></div></div>
+<div class="msg" id="b-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="ngrams"><div class="wrap two">
+<div>
+<h2>n-grams: reading "not good" as one signal</h2>
+<p>Bag-of-words counts single words and ignores order. On IMDB reviews it gets 0.881 validation accuracy, but reads "this movie is not good" as positive because "good" has a positive coefficient (+0.155).</p>
+<pre>CountVectorizer(ngram_range=(1, 2), min_df=5, binary=True)</pre>
+<p>Adding <b>bigrams</b> (pairs of consecutive words) lets "not good" be its own feature (−0.280). Accuracy 0.899, but the vocabulary grows from 33,658 to 225,295 even keeping only pairs that appear in ≥ 5 reviews. Most n-grams are rare, so they need more data. "not at all pleasing" would need a 4-gram.</p>
+<div class="war"><b>In war</b>An intercepted message says "do not attack at dawn". A clerk who files each word separately reports "attack" and "dawn". A clerk who reads pairs of words catches "not attack".</div>
+</div>
+<div class="sim">
+<div class="ctrl"><button data-n="0" class="on">"not good" review</button><button data-n="1">Many negations</button><button data-n="2">Plain praise</button>
+<div class="rng"><label for="n-t">Review</label><input id="n-t" class="numin" style="width:100%" type="text"></div></div>
+<div class="note">Only coefficients shown in class are used; every other token counts 0 here.</div>
+<div class="state"><div><small>Bag-of-words score</small><b id="n-s1"></b></div><div><small>Unigram + bigram score</small><b id="n-s2"></b></div></div>
+<div class="chips" id="n-chips" style="margin-bottom:10px"></div>
+<div class="msg" id="n-msg"></div>
+</div>
+</div></section>
+
+<section class="band" id="practice"><div class="wrap two">
+<div>
+<h2>Practice</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Technique</th><th>Tool</th><th>Helps when</th><th>Watch out</th></tr></thead><tbody>
+<tr><td>Polynomial</td><td><code>PolynomialFeatures(degree)</code></td><td>Curved relationship</td><td>High degree overfits</td></tr>
+<tr><td>Interaction</td><td><code>interaction_only=True</code></td><td>One feature's effect depends on another</td><td>Columns explode; rare combos</td></tr>
+<tr><td>Ratio</td><td>pandas row calculation</td><td>The relative quantity matters</td><td>Zero denominators; may not help</td></tr>
+<tr><td>Binning</td><td><code>KBinsDiscretizer</code></td><td>Effect changes across the range</td><td>Jumps at edges; fit in pipeline</td></tr>
+<tr><td>n-grams</td><td><code>ngram_range=(1, 2)</code></td><td>Word order matters</td><td>Huge vocabulary</td></tr>
+</tbody></table></div>
+<p><b>Always validate:</b> compare each engineered feature with the previous representation using CV, and keep data-dependent steps inside the pipeline.</p>
+</div>
+<div id="quiz"></div>
+</div></section>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+/* 1. Step sorter */
+const PR=[['"Vancuver" vs "Vancouver"','Cleaning','A typo: two spellings of one category.'],['NA, NONE and NULL in one column','Cleaning','Several codes for "missing" must become one.'],['Prices stored as text','Cleaning','Wrong data type.'],['StandardScaler on numbers','Preprocessing','Makes existing features usable (k-NN and regularization care about scale).'],['OneHotEncoder on city','Preprocessing','Encodes an existing categorical feature.'],['Day of week from a date','Engineering','Creates a new variable.'],['rooms / households','Engineering','Combines features into a more informative one.'],['Sample has no rural houses','Needs new data','A biased sample cannot be fixed by cleaning.']];
+$('pr-btns').innerHTML=PR.map((p,i)=>'<button data-p="'+i+'">'+p[0]+'</button>').join('');
+seg([...document.querySelectorAll('#pr-btns button')],b=>{const p=PR[+b.dataset.p];$('pr-step').textContent=p[1];$('pr-why').textContent=p[2]});
+
+/* 2. Polynomial fit */
+let seed=10;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());
+let TR=[],VA=[];function makeData(){TR=[];VA=[];for(let i=0;i<50;i++){const x=-3+6*i/49;TR.push([x,x*x+gauss()])}for(let i=0;i<30;i++){const x=-3+6*rnd();VA.push([x,x*x+gauss()])}}
+const cheb=(x,d)=>{const t=x/3,T=[1,t];for(let k=2;k<=d;k++)T.push(2*t*T[k-1]-T[k-2]);return T.slice(0,d+1)};
+function fit(d){const A=TR.map(p=>cheb(p[0],d)),y=TR.map(p=>p[1]),n=A.length,m=d+1;const Q=A.map(r=>r.slice()),R=Array.from({length:m},()=>Array(m).fill(0));
+for(let j=0;j<m;j++){for(let k=0;k<j;k++){let s=0;for(let i=0;i<n;i++)s+=Q[i][k]*Q[i][j];R[k][j]=s;for(let i=0;i<n;i++)Q[i][j]-=s*Q[i][k]}let nr=0;for(let i=0;i<n;i++)nr+=Q[i][j]**2;nr=Math.sqrt(nr)||1e-12;R[j][j]=nr;for(let i=0;i<n;i++)Q[i][j]/=nr}
+const qy=Array(m).fill(0);for(let j=0;j<m;j++)for(let i=0;i<n;i++)qy[j]+=Q[i][j]*y[i];const c=Array(m).fill(0);for(let j=m-1;j>=0;j--){let s=qy[j];for(let k=j+1;k<m;k++)s-=R[j][k]*c[k];c[j]=s/R[j][j]}return x=>cheb(x,d).reduce((a,b,k)=>a+b*c[k],0)}
+const r2=(f,D)=>{const mu=D.reduce((a,p)=>a+p[1],0)/D.length;let se=0,st=0;D.forEach(p=>{se+=(p[1]-f(p[0]))**2;st+=(p[1]-mu)**2});return 1-se/st};
+const DEG=[1,2,3,5,10,20];let pD=2,pf=null;
+$('po-btns').insertAdjacentHTML('afterbegin',DEG.map(d=>'<button data-d="'+d+'">degree '+d+'</button>').join(''));
+const pB=[...document.querySelectorAll('#po-btns [data-d]')];const pS=$('po-svg');
+const pDraw=()=>{const W=pS.clientWidth,H=pS.clientHeight;if(!W||!pf)return;const L=34,R=10,T=10,B=26,X=x=>L+(W-L-R)*(x+3)/6,Y=y=>T+(H-T-B)*(1-(y+3)/16);
+let g='';[0,5,10].forEach(v=>g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(L-5)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v+'</text>');
+[-3,0,3].forEach(v=>g+='<text x="'+X(v)+'" y="'+(H-8)+'" text-anchor="middle">'+v+'</text>');
+let pts=[];for(let i=0;i<=200;i++){const x=-3+6*i/200;let y=pf(x);y=Math.max(-3,Math.min(13,y));pts.push(X(x)+','+Y(y))}
+g+='<defs><clipPath id="pc"><rect x="'+L+'" y="'+T+'" width="'+(W-L-R)+'" height="'+(H-T-B)+'"/></clipPath></defs>';
+g+='<polyline clip-path="url(#pc)" fill="none" stroke="var(--red)" stroke-width="3" points="'+pts.join(' ')+'"/>';
+TR.forEach(p=>g+='<circle cx="'+X(p[0])+'" cy="'+Y(Math.max(-3,Math.min(13,p[1])))+'" r="3.5" fill="var(--olive)"/>');
+VA.forEach(p=>g+='<circle cx="'+X(p[0])+'" cy="'+Y(Math.max(-3,Math.min(13,p[1])))+'" r="3.5" fill="none" stroke="var(--blue)" stroke-width="2"/>');
+pS.innerHTML=g};
+const pRO=new ResizeObserver(pDraw);pRO.observe(pS);
+function pUpd(){pB.forEach(b=>b.classList.toggle('on',+b.dataset.d===pD));pf=fit(pD);const a=r2(pf,TR),v=r2(pf,VA);$('po-tr').textContent=a.toFixed(3);$('po-va').textContent=v.toFixed(3);$('po-k').textContent=pD;
+$('po-msg').textContent=pD===1?'Degree 1 is a straight line: it cannot bend, R² near 0. Underfitting.':pD===2?'Degree 2 adds x²: the model is still linear in its columns, but now matches the curve. Best validation here.':pD<=5?'Extra powers barely help: train R² rises a little, validation stays about the same.':'High degree: train R² keeps rising while the curve wiggles between points. Validation drops: overfitting. Tune the degree with CV.';pDraw()}
+pB.forEach(b=>b.addEventListener('click',()=>{pD=+b.dataset.d;pUpd()}));$('po-new').addEventListener('click',()=>{seed=Math.floor(Math.random()*1e6)+1;makeData();pUpd()});makeData();pUpd();
+
+/* 3. XOR */
+let xInt=false,xMany=false,XP=[];
+function xData(){let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;XP=xMany?Array.from({length:400},()=>{const a=(r()*2-1)*1.4,b=(r()*2-1)*1.4;return[a,b,(a>0)!==(b>0)?1:0]}):[[-1,-1,0],[1,-1,1],[-1,1,1],[1,1,0]]}
+function panel(svg,pts,xl,yl,line){const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const L=30,R=8,T=8,B=26,X=v=>L+(W-L-R)*(v+1.5)/3,Y=v=>T+(H-T-B)*(1-(v+1.5)/3);
+let g='<line x1="'+X(0)+'" x2="'+X(0)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--line)"/><line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--line)"/>';
+if(line)g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--red)" stroke-width="2.5" stroke-dasharray="6 4"/>';
+const r=xMany?3:8;pts.forEach(p=>g+=p[2]?'<path d="M'+X(p[0])+' '+(Y(p[1])-r)+'l'+r+' '+(r*1.7)+'h'+(-2*r)+'z" fill="var(--red)"/>':'<circle cx="'+X(p[0])+'" cy="'+Y(p[1])+'" r="'+(r*.8)+'" fill="var(--olive)"/>');
+g+='<text x="'+(W-R)+'" y="'+(H-8)+'" text-anchor="end">'+xl+'</text><text x="'+(L+4)+'" y="'+(T+12)+'">'+yl+'</text>';svg.innerHTML=g}
+const xDraw=()=>{panel($('x-s1'),XP,'x₁','x₂',false);panel($('x-s2'),XP.map(p=>[p[0],Math.max(-1.45,Math.min(1.45,p[0]*p[1])),p[2]]),'x₁',xInt?'x₁·x₂':'(not available)',xInt);
+$('x-s2').style.opacity=xInt?1:.35};
+const xRO=new ResizeObserver(xDraw);xRO.observe($('x-s1'));
+function xUpd(){xData();$('x-acc').textContent=xInt?'100%':(xMany?'≈ 50–60%':'75% max');$('x-cv').textContent=xInt?'0.972':'0.515';
+$('x-msg').textContent=xInt?'With x₁·x₂ the classes split at the dashed line: triangles (signs differ) are below 0, circles above. A linear model in the new columns separates them.':'Original plane: triangles sit in opposite corners. Any straight line leaves at least one point on the wrong side. Press "Add x₁·x₂".';xDraw()}
+seg([$('x-off'),$('x-on')],b=>{xInt=b.id==='x-on';xUpd()});seg([$('x-many'),$('x-four')],b=>{xMany=b.id==='x-many';xUpd()});xUpd();
+
+/* 4. Category cross */
+const CT=[['UBC, 9 a.m.',10],['UBC, 7 p.m.',90],['Arena, 9 a.m.',85],['Arena, 7 p.m.',5]];
+function ctDraw(int){const gm=47.5,row=[50,45],col=[47.5,47.5];const pred=CT.map((c,i)=>int?c[1]:row[i>>1]+col[i&1]-gm);
+$('ct-tab').innerHTML=CT.map((c,i)=>'<tr><td>'+c[0]+'</td><td class="num">'+c[1]+'</td><td class="num">'+pred[i].toFixed(1)+'</td><td class="num">'+(pred[i]-c[1]).toFixed(1)+'</td></tr>').join('');
+$('ct-msg').textContent=int?'Each combination gets its own effect, so the model can say "Arena at 7 p.m. is full" without saying "7 p.m. is full everywhere". Here it fits exactly (toy data, one value per cell).':'Additive best fit: location effect + time effect. Campus and arena average out, and 9 a.m. and 7 p.m. average out, so it predicts about 50% everywhere and misses by up to 45 points.'}
+seg([$('ct-add'),$('ct-int')],b=>ctDraw(b.id==='ct-int'));ctDraw(false);
+
+/* 5. Binning */
+const BE=[.846154,3.430645,3.783954,4.04,4.254021,4.430466],BC=[-50826.78,-51103.89,-47669.85,-41998.91,-40770.92];
+const bB=[...document.querySelectorAll('#bins [data-b]')];
+function bDraw(){const v=+$('b-v').value;$('b-vo').textContent=v.toFixed(2);bB.forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.b-v)<.001));
+let k=BE.findIndex((e,i)=>i<5&&v>=e&&v<BE[i+1]);if(k<0)k=v<BE[0]?0:4;
+$('b-rows').innerHTML=BC.map((c,i)=>'<div class="row"><span class="n">'+BE[i].toFixed(2)+'–'+BE[i+1].toFixed(2)+'</span><div class="trk"><span class="'+(i===k?'r':'')+'" style="width:'+(Math.abs(c)/52000*100)+'%"></span></div><span class="v">'+Math.round(c/1000)+'k</span></div>').join('');
+$('b-bin').textContent=(k+1)+' ['+BE[k].toFixed(2)+', '+BE[k+1].toFixed(2)+')';$('b-coef').textContent='$'+Math.round(BC[k]).toLocaleString();
+const same=k===2?' 3.80 and 4.03 share this bin, so they get exactly the same contribution.':'';
+$('b-msg').textContent='Value '+v.toFixed(2)+' is in bin '+(k+1)+', contribution $'+Math.round(BC[k]).toLocaleString()+'.'+same+' Cross the edge at 4.04 (try 4.05) and it jumps to −$41,999. Crossing 3.43 (3.42 → 3.44) it goes DOWN a little: a bigger value is not forced to predict higher. Same idea as Exercise 3.2.'}
+$('b-v').addEventListener('input',bDraw);bB.forEach(b=>b.addEventListener('click',()=>{$('b-v').value=b.dataset.b;bDraw()}));bDraw();
+
+/* 6. n-grams */
+const NT=['In my opinion, this movie is not good','Just not funny and not worth it. I do not recommend','Good acting, good story, very good film'];
+const U1={good:.155},U2={good:.048},B2={'not worth':-.335,'just not':-.302,'not good':-.28,'this thing':-.276,'not funny':-.263,'not recommend':-.263,'the worst':-.246,'not very':-.244,'very disappointed':-.226,'at best':-.222};
+const nB=[...document.querySelectorAll('#ngrams [data-n]')];
+function nDraw(){const w=$('n-t').value.toLowerCase().match(/[a-z']+/g)||[];const bi=w.slice(1).map((x,i)=>w[i]+' '+x);
+let s1=0,s2=0,ch=[];w.forEach(t=>{if(U1[t]!==undefined){s1+=U1[t];s2+=U2[t];ch.push('<span class="chip best">'+t+' BoW +'+U1[t]+' / bigram model +'+U2[t]+'</span>')}});
+bi.forEach(t=>{if(B2[t]!==undefined){s2+=B2[t];ch.push('<span class="chip doom">'+t+' '+B2[t]+'</span>')}});
+$('n-s1').textContent=(s1>=0?'+':'')+s1.toFixed(3)+(s1>0?' positive':s1<0?' negative':'');$('n-s2').textContent=(s2>=0?'+':'')+s2.toFixed(3)+(s2>0?' positive':s2<0?' negative':'');
+$('n-chips').innerHTML=ch.join('')||'<span class="note">No known tokens in this text.</span>';
+$('n-msg').textContent=s1>0&&s2<0?'Bag-of-words sees "good" and leans positive. The bigram model sees "not good" as its own feature and flips to negative, as in class (row 33010).':w.length?'Bigrams like "not worth" and "not funny" carry strong negative weights in class: many negative bigrams are negations of positive words. Try typing your own review.':'Type a review.'}
+$('n-t').addEventListener('input',()=>{nB.forEach(b=>b.classList.remove('on'));nDraw()});seg(nB,b=>{$('n-t').value=NT[+b.dataset.n];nDraw()});$('n-t').value=NT[0];nDraw();
+
+/* 7. Quiz */
+quiz('quiz',[
+['Which would you prioritize first in an ML project?',['The quality and size of the data','The newest deep network','The newest optimizer','The best metric'],0,'Garbage in, garbage out. Better data usually beats a fancier model.'],
+['Exercise 3.1: logistic regression does much better on XOR after adding x₁x₂. Why?',['We collected a new measurement','The product makes the pattern representable by a linear classifier','Any added feature improves validation','It improves every model, trees included, equally'],1,'The product is computed from existing inputs. It makes XOR linearly separable in the transformed space. Trees can already split XOR.'],
+['Exercise 3.2: 4.01 and 4.09 are in the same bin; 4.10 is across an edge. The binned ridge model...',['Gives each +0.01 the same effect','Gives all three the same contribution','Gives the first two the same contribution; the third can differ','Must predict higher for 4.10'],2,'Inside a bin the contribution is constant; across an edge it can jump in either direction.'],
+['PolynomialFeatures(degree=2) on [a, b] with include_bias=True gives...',['[1, a, b, ab]','[1, a, b, a², ab, b²]','[a², b²]','[a, b, a², b²]'],1,'All terms up to degree 2: bias, a, b, a², ab, b². interaction_only=True would drop a² and b².'],
+['Rooms per household lowered validation R² from 0.312 to 0.301. Conclusion?',['Ratios never help','A plausible feature still has to be validated','The model has a bug','Bin it immediately'],1,'An engineered feature is a hypothesis. Compare with CV; here the counts did slightly better (another option: keep both).'],
+['Why does KBinsDiscretizer go inside the pipeline?',['It needs the target','Its bin edges are learned from data','It is slow','It changes the test set'],1,'Quantile edges depend on the training data, so they must be refit on each training fold to avoid leakage.']]);
+}
+</script>
+</body>
+</html>

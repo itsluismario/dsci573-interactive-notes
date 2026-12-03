@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSCI 573 Interactive Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+<h1>DSCI 573 interactive notes<br>feature and model selection, told as a war</h1>
+<p>Study notes for UBC MDS DSCI 573. Every concept has a simulator with its buttons on top, a plain-English explanation, a war analogy, the numbers from class, and practice questions with explained answers.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<div class="cards">
+<a class="card" href="lecture1/index.html"><b>L1 Classification metrics</b><span>Catching spies at the gate: confusion matrix, precision, recall, F1, threshold, PR/AP, ROC AUC, class weights.</span></a>
+<a class="card" href="lecture2/index.html"><b>L2 Regression metrics</b><span>How far did the shell land: MAE, MSE, RMSE, R², MAPE, Ridge alpha, scorers, log target.</span></a>
+<a class="card" href="lecture3/index.html"><b>L3 Feature engineering</b><span>Better intel, same soldiers: polynomial features, XOR interactions, category crosses, ratios, binning, n-grams.</span></a>
+<a class="card" href="lecture4/index.html"><b>L4 Feature importances and selection</b><span>Who earned a place in the squad: coefficients, filter, embedded, RFE, RFECV, forward, backward.</span></a>
+<a class="card" href="lecture5/index.html"><b>L5 Regularization</b><span>An army on a budget: L0, L1, L2, Ridge, Lasso, regularization paths, Lasso for selection.</span></a>
+<a class="card" href="lecture6/index.html"><b>L6 Ensembles</b><span>Wars are won as a team: bagging, random forests, voting, stacking.</span></a>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>How to read these notes</h2>
+<ul class="mix">
+<li><b>Controls first.</b> Every simulator puts its buttons and sliders at the top; the result is drawn below.</li>
+<li><b>Class numbers vs toy numbers.</b> Numbers from the lecture notes are labelled as class numbers. Toy examples say they are toy examples.</li>
+<li><b>"In war" boxes</b> give an analogy for each idea. The analogy helps memory; the definition next to it is what the exam asks.</li>
+<li><b>Practice</b> at the end of each lecture: tap an option to see the answer and why.</li>
+</ul>
+</div>
+<div>
+<h2>The war dictionary</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Idea</th><th>In war</th></tr></thead><tbody>
+<tr><td>Positive class</td><td>The enemy spy we want to catch</td></tr>
+<tr><td>Threshold</td><td>Alert level at the gate</td></tr>
+<tr><td>Regression error</td><td>Distance between shell and target</td></tr>
+<tr><td>Feature engineering</td><td>Turning raw reports into useful intel</td></tr>
+<tr><td>Feature selection</td><td>Choosing who joins the squad</td></tr>
+<tr><td>Regularization α</td><td>The army's budget, or how strict the sergeant is</td></tr>
+<tr><td>Ensemble</td><td>A council of soldiers who decide together</td></tr>
+<tr><td>Test set</td><td>Sealed orders, opened once at the very end</td></tr>
+</tbody></table></div>
+</div>
+</div></section>
+<script src="assets/common.js"></script>
+</body>
+</html>
